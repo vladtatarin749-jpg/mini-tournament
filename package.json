@@ -1,1 +1,18 @@
+{
+  "name": "mini-tournament",
+  "version": "1.0.0",
+  "description": "Приложение для мини-турниров по футболу и хоккею",
+  "scripts": {
+    "build": "echo 'Static build ready'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/share": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
 
