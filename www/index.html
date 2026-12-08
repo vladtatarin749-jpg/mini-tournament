@@ -1,1 +1,1434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Мини-Турнир: Футбол и Хоккей</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --blue: #3b82f6;
+      --gold: #eab308;
+      --danger: #ef4444;
+      --border: #334155;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+
+    header {
+      background: var(--card);
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 12px;
+      background: var(--card-light);
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      flex: 1;
+      min-width: 60px;
+      padding: 11px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: 0.15s;
+    }
+
+    .pill-btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--blue);
+    }
+
+    .team-input-block {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+
+    .team-input-block:last-child {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .team-num {
+      width: 28px;
+      height: 28px;
+      margin-top: 6px;
+      border-radius: 50%;
+      background: var(--card-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .team-fields {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .captain-input {
+      font-size: 13px !important;
+      padding: 8px 10px !important;
+      color: #cbd5e1 !important;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #052e16;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-primary:active {
+      background: var(--accent-hover);
+    }
+
+    .btn-blue {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card-light);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      display: inline-block;
+    }
+
+    .btn-danger {
+      background: transparent;
+      border: 1px solid var(--danger);
+      color: var(--danger);
+    }
+
+    /* Вкладки */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+
+    /* Карточка матча */
+    .match-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .match-card.played {
+      border-left: 4px solid var(--accent);
+    }
+
+    .match-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .match-body {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .team-block.left { text-align: left; }
+    .team-block.right { text-align: right; }
+
+    .team-name {
+      font-size: 15px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .team-cap {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .score-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .score-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .score-val {
+      width: 44px;
+      height: 40px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .score-btns {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-light);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mini-btn:active {
+      background: var(--blue);
+    }
+
+    .reset-match-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    /* Таблица */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 10px 7px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(15, 23, 42, 0.4);
+    }
+
+    td.team-cell, th.team-cell {
+      text-align: left;
+      padding-left: 12px;
+      font-weight: 700;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .pts-cell {
+      font-weight: 800;
+      color: var(--accent);
+      font-size: 15px;
+    }
+
+    /* Блок генерации итоговой картинки */
+    .poster-preview-box {
+      margin-top: 12px;
+      text-align: center;
+    }
+
+    .poster-preview-box img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+      margin-bottom: 10px;
+    }
+
+    /* Нижняя навигация */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      z-index: 30;
+    }
+
+    .nav-item {
+      flex: 1;
+      padding: 12px 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .nav-item.active {
+      color: var(--accent);
+      box-shadow: inset 0 3px 0 var(--accent);
+    }
+
+    .hidden { display: none !important; }
+
+    .toast {
+      position: fixed;
+      bottom: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #065f46;
+      color: #ecfdf5;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      white-space: nowrap;
+    }
+
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1 id="headerTitle">Мини-Турнир</h1>
+  <span class="badge" id="headerBadge">Настройка</span>
+</header>
+
+<div class="container">
+  <!-- ЭКРАН 1: НАСТРОЙКИ -->
+  <section id="setupScreen">
+    <div class="card">
+      <span class="label">1. Вид спорта</span>
+      <div class="row" id="sportSelector">
+        <button type="button" class="pill-btn active" data-sport="football">⚽ Футбол (Голы)</button>
+        <button type="button" class="pill-btn" data-sport="hockey">🏒 Хоккей (Шайбы)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="label">2. Система подсчёта очков</span>
+      <div class="row" id="scoringSelector">
+        <button type="button" class="pill-btn active" data-scoring="hockey">
+          Хоккейный счёт<br><small style="font-weight:400;opacity:.85">Победа 2 • Ничья 1</small>
+        </button>
+        <button type="button" class="pill-btn" data-scoring="football">
+          Футбольный счёт<br><small style="font-weight:400;opacity:.85">Победа 3 • Ничья 1</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="label">3. Команды и капитаны</span>
+      <div class="row" id="teamCountSelector" style="margin-bottom: 14px;">
+        <button type="button" class="pill-btn" data-count="3">3 команды</button>
+        <button type="button" class="pill-btn active" data-count="4">4 команды</button>
+        <button type="button" class="pill-btn" data-count="5">5 команд</button>
+        <button type="button" class="pill-btn" data-count="6">6 команд</button>
+      </div>
+      <div id="teamInputs"></div>
+    </div>
+
+    <div class="card">
+      <span class="label">4. Количество кругов</span>
+      <div class="row" id="roundsSelector">
+        <button type="button" class="pill-btn" data-rounds="1">1 круг</button>
+        <button type="button" class="pill-btn active" data-rounds="2">2 круга</button>
+        <button type="button" class="pill-btn" data-rounds="3">3 круга</button>
+        <button type="button" class="pill-btn" data-rounds="4">4 круга</button>
+      </div>
+    </div>
+
+    <button type="button" class="btn-primary" id="startBtn">Начать турнир</button>
+  </section>
+
+  <!-- ЭКРАН 2: МАТЧИ -->
+  <section id="matchesScreen" class="hidden">
+    <div class="tabs" id="roundTabs"></div>
+    <div id="roundProgress" style="font-size:13px; color:var(--muted); margin-bottom:10px;"></div>
+    <div id="matchesList"></div>
+  </section>
+
+  <!-- ЭКРАН 3: ТАБЛИЦЫ И ИТОГИ -->
+  <section id="standingsScreen" class="hidden">
+    <div class="tabs" id="standingsTabs"></div>
+    <div class="table-wrap" id="standingsTableWrap"></div>
+    <p style="font-size:12px; color:var(--muted); margin: 10px 4px 16px;">
+      Сортировка: 1) Очки → 2) Разница → 3) Забитые → 4) Личные встречи → 5) Победы.
+    </p>
+
+    <!-- Карточка для фото и картинки -->
+    <div class="card">
+      <span class="label">📸 Итоговая афиша (картинка для чата)</span>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <label class="btn-secondary" for="photoInput" style="cursor:pointer;">
+          🖼️ Выбрать общее фото на фон (необязательно)
+        </label>
+        <input type="file" id="photoInput" accept="image/*" class="hidden" />
+        <div id="photoStatus" style="font-size:12px; color:var(--muted); text-align:center;">
+          Фон: стандартный тёмный градиент
+        </div>
+        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Сформировать картинку итогов</button>
+      </div>
+
+      <div id="posterPreviewBox" class="poster-preview-box hidden">
+        <img id="posterImg" alt="Итоги турнира" />
+        <button type="button" class="btn-primary" id="sharePosterBtn">📤 Поделиться / Сохранить PNG</button>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <button type="button" class="btn-secondary" id="copyResultsBtn">📋 Скопировать итоги текстом</button>
+      <button type="button" class="btn-secondary btn-danger" id="newTournamentBtn">Завершить и начать новый турнир</button>
+    </div>
+  </section>
+</div>
+
+<nav class="bottom-nav hidden" id="bottomNav">
+  <button type="button" class="nav-item active" data-view="matches">Матчи</button>
+  <button type="button" class="nav-item" data-view="standings">Таблицы и итоги</button>
+</nav>
+
+<div class="toast" id="toast">Готово!</div>
+
+<script>
+  const STORAGE_KEY = 'mini_tournament_state_v2';
+
+  let setupConfig = {
+    sport: 'football',
+    scoring: 'hockey',
+    teamCount: 4,
+    rounds: 2,
+    teamNames: ['Команда 1', 'Команда 2', 'Команда 3', 'Команда 4', 'Команда 5', 'Команда 6'],
+    captains: ['', '', '', '', '', '']
+  };
+
+  let state = null;
+  let uploadedBgImage = null; // Объект Image с командным фото
+  let lastGeneratedDataUrl = null;
+
+  function init() {
+    loadState();
+    bindSetupEvents();
+    renderTeamInputs();
+
+    if (state) {
+      showTournamentUI();
+    } else {
+      showSetupUI();
+    }
+  }
+
+  function saveState() {
+    if (state) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) state = JSON.parse(raw);
+    } catch (e) {
+      state = null;
+    }
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function bindSetupEvents() {
+    document.querySelectorAll('#sportSelector .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sportSelector .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setupConfig.sport = btn.dataset.sport;
+      });
+    });
+
+    document.querySelectorAll('#scoringSelector .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#scoringSelector .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setupConfig.scoring = btn.dataset.scoring;
+      });
+    });
+
+    document.querySelectorAll('#teamCountSelector .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#teamCountSelector .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setupConfig.teamCount = Number(btn.dataset.count);
+        renderTeamInputs();
+      });
+    });
+
+    document.querySelectorAll('#roundsSelector .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#roundsSelector .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setupConfig.rounds = Number(btn.dataset.rounds);
+      });
+    });
+
+    document.getElementById('startBtn').addEventListener('click', createTournament);
+
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const view = btn.dataset.view;
+        if (view === 'matches') {
+          document.getElementById('matchesScreen').classList.remove('hidden');
+          document.getElementById('standingsScreen').classList.add('hidden');
+          renderMatchesScreen();
+        } else {
+          document.getElementById('matchesScreen').classList.add('hidden');
+          document.getElementById('standingsScreen').classList.remove('hidden');
+          renderStandingsScreen();
+        }
+      });
+    });
+
+    // Загрузка командного фото
+    document.getElementById('photoInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          uploadedBgImage = img;
+          document.getElementById('photoStatus').textContent = `✅ Фото загружено (${file.name})`;
+          generatePoster();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('generatePosterBtn').addEventListener('click', generatePoster);
+    document.getElementById('sharePosterBtn').addEventListener('click', shareOrDownloadPoster);
+    document.getElementById('copyResultsBtn').addEventListener('click', copyResultsText);
+
+    document.getElementById('newTournamentBtn').addEventListener('click', () => {
+      if (confirm('Завершить текущий турнир и очистить результаты?')) {
+        state = null;
+        uploadedBgImage = null;
+        lastGeneratedDataUrl = null;
+        document.getElementById('posterPreviewBox').classList.add('hidden');
+        document.getElementById('photoStatus').textContent = 'Фон: стандартный тёмный градиент';
+        saveState();
+        showSetupUI();
+      }
+    });
+  }
+
+  function renderTeamInputs() {
+    const container = document.getElementById('teamInputs');
+    container.innerHTML = '';
+    for (let i = 0; i < setupConfig.teamCount; i++) {
+      const block = document.createElement('div');
+      block.className = 'team-input-block';
+      const nameVal = setupConfig.teamNames[i] || `Команда ${i + 1}`;
+      const capVal = setupConfig.captains[i] || '';
+      block.innerHTML = `
+        <div class="team-num">${i + 1}</div>
+        <div class="team-fields">
+          <input type="text" class="name-in" maxlength="22" value="${nameVal}" placeholder="Название команды ${i + 1}" />
+          <input type="text" class="captain-input cap-in" maxlength="22" value="${capVal}" placeholder="Капитан (необязательно)" />
+        </div>
+      `;
+      block.querySelector('.name-in').addEventListener('input', (e) => {
+        setupConfig.teamNames[i] = e.target.value;
+      });
+      block.querySelector('.cap-in').addEventListener('input', (e) => {
+        setupConfig.captains[i] = e.target.value;
+      });
+      container.appendChild(block);
+    }
+  }
+
+  function generateSchedule(teams, roundsCount) {
+    const list = teams.map(t => t.id);
+    if (list.length % 2 !== 0) list.push(null);
+
+    const n = list.length;
+    const oneRoundPairs = [];
+    const rot = list.slice(1);
+
+    for (let step = 0; step < n - 1; step++) {
+      const roundSlice = [list[0], ...rot];
+      for (let i = 0; i < n / 2; i++) {
+        const home = roundSlice[i];
+        const away = roundSlice[n - 1 - i];
+        if (home !== null && away !== null) {
+          oneRoundPairs.push([home, away]);
+        }
+      }
+      rot.unshift(rot.pop());
+    }
+
+    const matches = [];
+    let matchId = 1;
+    for (let r = 1; r <= roundsCount; r++) {
+      oneRoundPairs.forEach(([t1, t2]) => {
+        const homeId = r % 2 === 1 ? t1 : t2;
+        const awayId = r % 2 === 1 ? t2 : t1;
+        matches.push({
+          id: matchId++,
+          round: r,
+          homeId,
+          awayId,
+          homeScore: 0,
+          awayScore: 0,
+          played: false
+        });
+      });
+    }
+    return matches;
+  }
+
+  function createTournament() {
+    const teams = [];
+    for (let i = 0; i < setupConfig.teamCount; i++) {
+      const rawName = (setupConfig.teamNames[i] || '').trim();
+      const rawCap = (setupConfig.captains[i] || '').trim();
+      teams.push({
+        id: i + 1,
+        name: rawName || `Команда ${i + 1}`,
+        captain: rawCap
+      });
+    }
+
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('ru-RU');
+
+    state = {
+      sport: setupConfig.sport,
+      scoring: setupConfig.scoring,
+      rounds: setupConfig.rounds,
+      date: dateStr,
+      teams,
+      matches: generateSchedule(teams, setupConfig.rounds),
+      activeRoundTab: 1,
+      activeStandingsTab: 'overall'
+    };
+
+    saveState();
+    showTournamentUI();
+  }
+
+  function showSetupUI() {
+    document.getElementById('setupScreen').classList.remove('hidden');
+    document.getElementById('matchesScreen').classList.add('hidden');
+    document.getElementById('standingsScreen').classList.add('hidden');
+    document.getElementById('bottomNav').classList.add('hidden');
+    document.getElementById('headerTitle').textContent = 'Мини-Турнир';
+    document.getElementById('headerBadge').textContent = 'Настройка';
+  }
+
+  function showTournamentUI() {
+    document.getElementById('setupScreen').classList.add('hidden');
+    document.getElementById('bottomNav').classList.remove('hidden');
+
+    const sportIcon = state.sport === 'hockey' ? '🏒' : '⚽';
+    const ptsLabel = state.scoring === 'hockey' ? 'Счёт 2–1–0' : 'Счёт 3–1–0';
+    document.getElementById('headerTitle').textContent = `${sportIcon} Турнир (${state.rounds} кр.)`;
+    document.getElementById('headerBadge').textContent = ptsLabel;
+
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+    document.querySelector('.nav-item[data-view="matches"]').classList.add('active');
+    document.getElementById('matchesScreen').classList.remove('hidden');
+    document.getElementById('standingsScreen').classList.add('hidden');
+
+    renderMatchesScreen();
+  }
+
+  function renderMatchesScreen() {
+    const tabsEl = document.getElementById('roundTabs');
+    tabsEl.innerHTML = '';
+
+    for (let r = 1; r <= state.rounds; r++) {
+      const btn = document.createElement('button');
+      btn.className = `tab-btn ${state.activeRoundTab === r ? 'active' : ''}`;
+      btn.textContent = `Круг ${r}`;
+      btn.addEventListener('click', () => {
+        state.activeRoundTab = r;
+        saveState();
+        renderMatchesScreen();
+      });
+      tabsEl.appendChild(btn);
+    }
+
+    const roundMatches = state.matches.filter(m => m.round === state.activeRoundTab);
+    const playedCount = roundMatches.filter(m => m.played).length;
+    document.getElementById('roundProgress').textContent =
+      `Сыграно матчей в круге: ${playedCount} из ${roundMatches.length}`;
+
+    const listEl = document.getElementById('matchesList');
+    listEl.innerHTML = '';
+
+    const teamMap = Object.fromEntries(state.teams.map(t => [t.id, t]));
+
+    roundMatches.forEach((m, idx) => {
+      const home = teamMap[m.homeId];
+      const away = teamMap[m.awayId];
+      const card = document.createElement('div');
+      card.className = `match-card ${m.played ? 'played' : ''}`;
+
+      card.innerHTML = `
+        <div class="match-meta">
+          <span>Игра #${idx + 1} • ${m.played ? '✅ Сыгран' : '⏳ Ожидается'}</span>
+          ${m.played ? `<button type="button" class="reset-match-btn">Сбросить</button>` : ''}
+        </div>
+        <div class="match-body">
+          <div class="team-block left">
+            <div class="team-name">${home.name}</div>
+            ${home.captain ? `<div class="team-cap">кап. ${home.captain}</div>` : ''}
+          </div>
+          <div class="score-box">
+            <div class="score-col">
+              <div class="score-val">${m.homeScore}</div>
+              <div class="score-btns">
+                <button type="button" class="mini-btn" data-side="home" data-delta="-1">−</button>
+                <button type="button" class="mini-btn" data-side="home" data-delta="1">+</button>
+              </div>
+            </div>
+            <span style="font-weight:800; color:var(--muted);">:</span>
+            <div class="score-col">
+              <div class="score-val">${m.awayScore}</div>
+              <div class="score-btns">
+                <button type="button" class="mini-btn" data-side="away" data-delta="-1">−</button>
+                <button type="button" class="mini-btn" data-side="away" data-delta="1">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="team-block right">
+            <div class="team-name">${away.name}</div>
+            ${away.captain ? `<div class="team-cap">кап. ${away.captain}</div>` : ''}
+          </div>
+        </div>
+      `;
+
+      card.querySelectorAll('.mini-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const side = btn.dataset.side;
+          const delta = Number(btn.dataset.delta);
+          if (side === 'home') {
+            m.homeScore = Math.max(0, m.homeScore + delta);
+          } else {
+            m.awayScore = Math.max(0, m.awayScore + delta);
+          }
+          m.played = true;
+          saveState();
+          renderMatchesScreen();
+        });
+      });
+
+      card.querySelectorAll('.score-val').forEach(box => {
+        box.addEventListener('click', () => {
+          if (!m.played) {
+            m.played = true;
+            saveState();
+            renderMatchesScreen();
+          }
+        });
+      });
+
+      const resetBtn = card.querySelector('.reset-match-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          m.homeScore = 0;
+          m.awayScore = 0;
+          m.played = false;
+          saveState();
+          renderMatchesScreen();
+        });
+      }
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function calculateTable(roundFilter = 'overall') {
+    const winPts = state.scoring === 'hockey' ? 2 : 3;
+    const drawPts = 1;
+    const lossPts = 0;
+
+    const relevantMatches = state.matches.filter(m =>
+      m.played && (roundFilter === 'overall' || m.round === roundFilter)
+    );
+
+    const stats = {};
+    state.teams.forEach(t => {
+      stats[t.id] = {
+        id: t.id,
+        name: t.name,
+        captain: t.captain || '',
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        gf: 0,
+        ga: 0,
+        gd: 0,
+        pts: 0
+      };
+    });
+
+    relevantMatches.forEach(m => {
+      const h = stats[m.homeId];
+      const a = stats[m.awayId];
+      h.played++;
+      a.played++;
+      h.gf += m.homeScore;
+      h.ga += m.awayScore;
+      a.gf += m.awayScore;
+      a.ga += m.homeScore;
+
+      if (m.homeScore > m.awayScore) {
+        h.wins++; h.pts += winPts;
+        a.losses++; a.pts += lossPts;
+      } else if (m.homeScore < m.awayScore) {
+        a.wins++; a.pts += winPts;
+        h.losses++; h.pts += lossPts;
+      } else {
+        h.draws++; h.pts += drawPts;
+        a.draws++; a.pts += drawPts;
+      }
+    });
+
+    Object.values(stats).forEach(s => { s.gd = s.gf - s.ga; });
+
+    function getHeadToHeadStats(teamIds) {
+      const idSet = new Set(teamIds);
+      const h2h = {};
+      teamIds.forEach(id => { h2h[id] = { pts: 0, gd: 0, gf: 0 }; });
+
+      relevantMatches.forEach(m => {
+        if (idSet.has(m.homeId) && idSet.has(m.awayId)) {
+          h2h[m.homeId].gf += m.homeScore;
+          h2h[m.awayId].gf += m.awayScore;
+          h2h[m.homeId].gd += (m.homeScore - m.awayScore);
+          h2h[m.awayId].gd += (m.awayScore - m.homeScore);
+
+          if (m.homeScore > m.awayScore) {
+            h2h[m.homeId].pts += winPts;
+          } else if (m.homeScore < m.awayScore) {
+            h2h[m.awayId].pts += winPts;
+          } else {
+            h2h[m.homeId].pts += drawPts;
+            h2h[m.awayId].pts += drawPts;
+          }
+        }
+      });
+      return h2h;
+    }
+
+    const rows = Object.values(stats);
+    const tieGroups = {};
+    rows.forEach(r => {
+      const key = `${r.pts}_${r.gd}_${r.gf}`;
+      if (!tieGroups[key]) tieGroups[key] = [];
+      tieGroups[key].push(r.id);
+    });
+
+    const h2hLookup = {};
+    Object.values(tieGroups).forEach(groupIds => {
+      if (groupIds.length > 1) {
+        const mini = getHeadToHeadStats(groupIds);
+        groupIds.forEach(id => { h2hLookup[id] = mini[id]; });
+      }
+    });
+
+    rows.sort((a, b) => {
+      if (b.pts !== a.pts) return b.pts - a.pts;
+      if (b.gd !== a.gd) return b.gd - a.gd;
+      if (b.gf !== a.gf) return b.gf - a.gf;
+
+      const h2hA = h2hLookup[a.id];
+      const h2hB = h2hLookup[b.id];
+      if (h2hA && h2hB) {
+        if (h2hB.pts !== h2hA.pts) return h2hB.pts - h2hA.pts;
+        if (h2hB.gd !== h2hA.gd) return h2hB.gd - h2hA.gd;
+        if (h2hB.gf !== h2hA.gf) return h2hB.gf - h2hA.gf;
+      }
+
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return a.id - b.id;
+    });
+
+    return rows;
+  }
+
+  function renderStandingsScreen() {
+    const tabsEl = document.getElementById('standingsTabs');
+    tabsEl.innerHTML = '';
+
+    const overallBtn = document.createElement('button');
+    overallBtn.className = `tab-btn ${state.activeStandingsTab === 'overall' ? 'active' : ''}`;
+    overallBtn.textContent = '🏆 Общий зачёт';
+    overallBtn.addEventListener('click', () => {
+      state.activeStandingsTab = 'overall';
+      saveState();
+      renderStandingsScreen();
+    });
+    tabsEl.appendChild(overallBtn);
+
+    for (let r = 1; r <= state.rounds; r++) {
+      const btn = document.createElement('button');
+      btn.className = `tab-btn ${state.activeStandingsTab === r ? 'active' : ''}`;
+      btn.textContent = `Круг ${r}`;
+      btn.addEventListener('click', () => {
+        state.activeStandingsTab = r;
+        saveState();
+        renderStandingsScreen();
+      });
+      tabsEl.appendChild(btn);
+    }
+
+    const rows = calculateTable(state.activeStandingsTab);
+    const goalHeader = state.sport === 'hockey' ? 'Шайбы' : 'Голы';
+
+    const wrap = document.getElementById('standingsTableWrap');
+    wrap.innerHTML = `
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="team-cell">Команда</th>
+            <th>И</th>
+            <th>В</th>
+            <th>Н</th>
+            <th>П</th>
+            <th>${goalHeader}</th>
+            <th>+/-</th>
+            <th>О</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r, idx) => `
+            <tr>
+              <td>${idx + 1}</td>
+              <td class="team-cell">
+                <div>${r.name}</div>
+                ${r.captain ? `<div style="font-size:11px;font-weight:400;color:var(--muted);">кап. ${r.captain}</div>` : ''}
+              </td>
+              <td>${r.played}</td>
+              <td>${r.wins}</td>
+              <td>${r.draws}</td>
+              <td>${r.losses}</td>
+              <td>${r.gf}:${r.ga}</td>
+              <td>${r.gd > 0 ? '+' + r.gd : r.gd}</td>
+              <td class="pts-cell">${r.pts}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  // Вспомогательная функция скруглённого прямоугольника для Canvas
+  function roundRect(ctx, x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + width - radius, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.lineTo(x + width, y + height - radius);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+    ctx.lineTo(x + radius, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  // Отрисовка итоговой афиши на Canvas (1080 x 1350)
+  function generatePoster() {
+    const rows = calculateTable(state.activeStandingsTab);
+    const canvas = document.createElement('canvas');
+    const W = 1080;
+    const H = 1350;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // 1. Фон: фото (если загружено) или спортивный тёмный градиент
+    if (uploadedBgImage) {
+      const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
+      const canvasRatio = W / H;
+      let drawW, drawH, offsetX, offsetY;
+      if (imgRatio > canvasRatio) {
+        drawH = H;
+        drawW = H * imgRatio;
+        offsetX = -(drawW - W) / 2;
+        offsetY = 0;
+      } else {
+        drawW = W;
+        drawH = W / imgRatio;
+        offsetX = 0;
+        offsetY = -(drawH - H) / 2;
+      }
+      ctx.drawImage(uploadedBgImage, offsetX, offsetY, drawW, drawH);
+
+      // Лёгкое затемнение сверху и снизу для читаемости
+      const overlay = ctx.createLinearGradient(0, 0, 0, H);
+      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
+      overlay.addColorStop(0.5, 'rgba(15, 23, 42, 0.35)');
+      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.75)');
+      ctx.fillStyle = overlay;
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.5, '#1e293b');
+      grad.addColorStop(1, '#090d16');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 2. Верхняя плашка вида спорта
+    const sportText = state.sport === 'hockey' ? '🏒 МИНИ-ТУРНИР • ХОККЕЙ' : '⚽ МИНИ-ТУРНИР • ФУТБОЛ';
+    ctx.font = 'bold 30px sans-serif';
+    const badgeW = ctx.measureText(sportText).width + 70;
+    roundRect(ctx, (W - badgeW) / 2, 65, badgeW, 64, 32);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.fillText(sportText, W / 2, 108);
+
+    // 3. Стеклянная карточка по центру (с эффектом размытия фона под ней)
+    const cardX = 64;
+    const cardY = 230;
+    const cardW = W - 128;
+    const rowH = rows.length <= 4 ? 128 : 104;
+    const cardH = 260 + rows.length * rowH;
+
+    ctx.save();
+    roundRect(ctx, cardX, cardY, cardW, cardH, 32);
+    ctx.clip();
+
+    if (uploadedBgImage) {
+      ctx.filter = 'blur(18px)';
+      // Повторно рисуем фон со сдвигом для эффекта матового стекла
+      const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
+      const canvasRatio = W / H;
+      let drawW, drawH, offsetX, offsetY;
+      if (imgRatio > canvasRatio) {
+        drawH = H; drawW = H * imgRatio; offsetX = -(drawW - W) / 2; offsetY = 0;
+      } else {
+        drawW = W; drawH = W / imgRatio; offsetX = 0; offsetY = -(drawH - H) / 2;
+      }
+      ctx.drawImage(uploadedBgImage, offsetX, offsetY, drawW, drawH);
+      ctx.filter = 'none';
+    }
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.restore();
+
+    roundRect(ctx, cardX, cardY, cardW, cardH, 32);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 4. Заголовок внутри карточки
+    const titleStr = state.activeStandingsTab === 'overall'
+      ? `ИТОГИ ТУРНИРА • ${state.rounds} КР.`
+      : `ИТОГИ • КРУГ ${state.activeStandingsTab}`;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 46px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(titleStr, W / 2, cardY + 78);
+
+    const sysStr = state.scoring === 'hockey'
+      ? 'Система: Хоккейный счёт (2–1–0)'
+      : 'Система: Футбольный счёт (3–1–0)';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '28px sans-serif';
+    ctx.fillText(sysStr, W / 2, cardY + 124);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '26px sans-serif';
+    ctx.fillText(state.date || new Date().toLocaleDateString('ru-RU'), W / 2, cardY + 164);
+
+    // 5. Шапка таблицы
+    const tableTop = cardY + 215;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(cardX + 24, tableTop - 36, cardW - 48, 52);
+
+    const cols = {
+      rank: cardX + 65,
+      team: cardX + 125,
+      played: cardX + 515,
+      wins: cardX + 585,
+      draws: cardX + 655,
+      losses: cardX + 725,
+      goals: cardX + 815,
+      pts: cardX + 905
+    };
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('#', cols.rank, tableTop);
+    ctx.textAlign = 'left';
+    ctx.fillText('Команда', cols.team, tableTop);
+    ctx.textAlign = 'center';
+    ctx.fillText('И', cols.played, tableTop);
+    ctx.fillText('В', cols.wins, tableTop);
+    ctx.fillText('Н', cols.draws, tableTop);
+    ctx.fillText('П', cols.losses, tableTop);
+    ctx.fillText(state.sport === 'hockey' ? 'Шайбы' : 'Мячи', cols.goals, tableTop);
+    ctx.fillText('О', cols.pts, tableTop);
+
+    // 6. Строки команд
+    rows.forEach((r, idx) => {
+      const y = tableTop + 65 + idx * rowH;
+
+      // Подсветка 1-го места
+      if (idx === 0) {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+        ctx.fillRect(cardX + 24, y - 42, cardW - 48, rowH - 12);
+      }
+
+      // Медаль или место
+      const medals = ['🥇', '🥈', '🥉'];
+      ctx.font = 'bold 32px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.fillText(medals[idx] || `${idx + 1}`, cols.rank, y + 6);
+
+      // Название команды + капитан
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 31px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      const displayName = r.name.length > 16 ? r.name.slice(0, 15) + '…' : r.name;
+      ctx.fillText(displayName.toUpperCase(), cols.team, r.captain ? y - 4 : y + 8);
+
+      if (r.captain) {
+        ctx.font = '23px sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(`(кап. ${r.captain})`, cols.team, y + 28);
+      }
+
+      // Цифры статистики
+      ctx.textAlign = 'center';
+      ctx.font = '28px sans-serif';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText(`${r.played}`, cols.played, y + 6);
+      ctx.fillText(`${r.wins}`, cols.wins, y + 6);
+      ctx.fillText(`${r.draws}`, cols.draws, y + 6);
+      ctx.fillText(`${r.losses}`, cols.losses, y + 6);
+      ctx.fillText(`${r.gf}:${r.ga}`, cols.goals, y + 6);
+
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillStyle = idx === 0 ? '#fde047' : '#4ade80';
+      ctx.fillText(`${r.pts}`, cols.pts, y + 8);
+
+      // Разделительная линия
+      if (idx < rows.length - 1) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cardX + 36, y + rowH - 54);
+        ctx.lineTo(cardX + cardW - 36, y + rowH - 54);
+        ctx.stroke();
+      }
+    });
+
+    // 7. Плашка чемпиона внизу (если сыгран хотя бы 1 матч)
+    const anyPlayed = state.matches.some(m => m.played);
+    if (anyPlayed && rows.length > 0 && state.activeStandingsTab === 'overall') {
+      const champText = `🏆 ЧЕМПИОН: ${rows[0].name.toUpperCase()}`;
+      ctx.font = 'bold 32px sans-serif';
+      const cw = Math.min(W - 120, ctx.measureText(champText).width + 90);
+      const cy = cardY + cardH + 45;
+
+      roundRect(ctx, (W - cw) / 2, cy, cw, 74, 20);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText(champText, W / 2, cy + 48);
+    }
+
+    // 8. Подпись в самом низу
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Сортировка: Очки → Разница → Забитые → Личные встречи → Победы', W / 2, H - 55);
+
+    lastGeneratedDataUrl = canvas.toDataURL('image/png');
+    const previewImg = document.getElementById('posterImg');
+    previewImg.src = lastGeneratedDataUrl;
+    document.getElementById('posterPreviewBox').classList.remove('hidden');
+    showToast('Картинка сформирована!');
+  }
+
+  // Отправка картинки в чат (Capacitor Share / Web Share / Скачивание)
+  async function shareOrDownloadPoster() {
+    if (!lastGeneratedDataUrl) return;
+    const fileName = `tournament_${Date.now()}.png`;
+
+    try {
+      // 1. Нативный плагин Capacitor (внутри Android APK)
+      if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
+        const base64Data = lastGeneratedDataUrl.split(',')[1];
+        const saved = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: 'CACHE'
+        });
+        await window.Capacitor.Plugins.Share.share({
+          title: 'Итоги мини-турнира',
+          text: 'Итоги нашего турнира!',
+          url: saved.uri,
+          dialogTitle: 'Отправить итоги в чат'
+        });
+        return;
+      }
+
+      // 2. Web Share API (мобильный браузер)
+      const res = await fetch(lastGeneratedDataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: 'Итоги мини-турнира'
+        });
+        return;
+      }
+    } catch (err) {
+      // Если пользователь отменил окно шаринга или метод недоступен — переходим к скачиванию
+    }
+
+    // 3. Запасной вариант: прямое скачивание файла
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = lastGeneratedDataUrl;
+    link.click();
+    showToast('Картинка сохранена!');
+  }
+
+  function copyResultsText() {
+    const sportTitle = state.sport === 'hockey' ? '🏒 Хоккей' : '⚽ Футбол';
+    const scoreType = state.scoring === 'hockey' ? 'хоккейный счёт 2–1–0' : 'футбольный счёт 3–1–0';
+
+    let text = `${sportTitle} — Итоги турнира (${state.date}, ${scoreType})\n\n`;
+    text += `🏆 ОБЩИЙ ЗАЧЁТ:\n`;
+    calculateTable('overall').forEach((r, idx) => {
+      const gdStr = r.gd > 0 ? `+${r.gd}` : `${r.gd}`;
+      const capStr = r.captain ? ` [кап. ${r.captain}]` : '';
+      text += `${idx + 1}. ${r.name}${capStr} — ${r.pts} очк. (И:${r.played}, В:${r.wins}, Н:${r.draws}, П:${r.losses}, ${r.gf}:${r.ga}, ${gdStr})\n`;
+    });
+
+    if (state.rounds > 1) {
+      for (let r = 1; r <= state.rounds; r++) {
+        text += `\n📊 КРУГ ${r}:\n`;
+        calculateTable(r).forEach((row, idx) => {
+          text += `${idx + 1}. ${row.name} — ${row.pts} очк. (${row.gf}:${row.ga})\n`;
+        });
+      }
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast('Текст скопирован!'));
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Текст скопирован!');
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>
 
