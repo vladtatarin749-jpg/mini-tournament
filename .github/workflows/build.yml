@@ -30,6 +30,19 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Add Camera permission to AndroidManifest
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(path, "utf8");
+            const perm = "<uses-permission android:name=\"android.permission.CAMERA\" />";
+            if (!xml.includes(perm)) {
+              xml = xml.replace("<manifest ", "<manifest ").replace(/<application/, perm + "\n    <application");
+              fs.writeFileSync(path, xml, "utf8");
+            }
+          '
+
       - name: Generate Android icons
         run: |
           npx @capacitor/assets generate --android --assetPath assets --iconBackgroundColor '#0f172a' --iconBackgroundColorDark '#0f172a'
