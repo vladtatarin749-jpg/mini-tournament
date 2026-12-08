@@ -1,1 +1,7 @@
+{
+  "appId": "com.minitournament.app",
+  "appName": "Мини-Турнир",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
 
