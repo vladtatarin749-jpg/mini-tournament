@@ -1,7 +1,7 @@
 {
   "name": "mini-tournament",
   "version": "1.0.0",
-  "description": "Приложение для мини-турниров по футболу и хоккею",
+  "description": "Приложение для мини-турниров по футболу и хоккею — Совет Отцов Адымнар",
   "scripts": {
     "build": "echo 'Static build ready'"
   },
@@ -12,7 +12,7 @@
     "@capacitor/share": "^6.0.2"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^6.1.2"
   }
 }
-
