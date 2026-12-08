@@ -214,7 +214,6 @@
       color: var(--danger);
     }
 
-    /* Вкладки */
     .tabs {
       display: flex;
       gap: 8px;
@@ -241,7 +240,6 @@
       color: #fff;
     }
 
-    /* Карточка матча */
     .match-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -345,7 +343,6 @@
       padding: 2px 4px;
     }
 
-    /* Таблица */
     .table-wrap {
       overflow-x: auto;
       background: var(--card);
@@ -388,7 +385,6 @@
       font-size: 15px;
     }
 
-    /* Блок генерации итоговой картинки */
     .poster-preview-box {
       margin-top: 12px;
       text-align: center;
@@ -402,7 +398,158 @@
       margin-bottom: 10px;
     }
 
-    /* Нижняя навигация */
+    /* Полноэкранный режим примерки с камерой */
+    .camera-modal {
+      position: fixed;
+      inset: 0;
+      background: #050811;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .camera-top-bar {
+      padding: 12px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      z-index: 105;
+    }
+
+    .cam-icon-btn {
+      background: rgba(30, 41, 59, 0.9);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .viewfinder-wrapper {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 12px;
+    }
+
+    .frame-box {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 4 / 5;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: #000;
+    }
+
+    #cameraVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .live-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+
+    .live-hint {
+      align-self: center;
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .live-sheet {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 14px;
+      padding: 10px 12px;
+      color: #fff;
+    }
+
+    .live-sheet-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: 0.4px;
+      margin-bottom: 6px;
+      color: #f8fafc;
+    }
+
+    .live-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .live-row:last-child {
+      border-bottom: none;
+    }
+
+    .live-row.top-one {
+      background: rgba(34, 197, 94, 0.25);
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .live-champ {
+      align-self: center;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(234, 179, 8, 0.75);
+      color: #fde047;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 12px;
+      border-radius: 10px;
+    }
+
+    .camera-bottom-bar {
+      padding: 14px 20px 22px;
+      background: rgba(15, 23, 42, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      z-index: 105;
+    }
+
+    .shutter-btn {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35);
+    }
+
+    .shutter-btn:active {
+      transform: scale(0.94);
+    }
+
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -443,7 +590,7 @@
       border-radius: 999px;
       font-size: 13px;
       font-weight: 600;
-      z-index: 50;
+      z-index: 120;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.25s;
@@ -522,18 +669,19 @@
       Сортировка: 1) Очки → 2) Разница → 3) Забитые → 4) Личные встречи → 5) Победы.
     </p>
 
-    <!-- Карточка для фото и картинки -->
+    <!-- Карточка для фото, примерки через камеру и картинки -->
     <div class="card">
       <span class="label">📸 Итоговая афиша (картинка для чата)</span>
       <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn-primary" id="openCameraBtn">📷 Сфотографировать с примеркой</button>
         <label class="btn-secondary" for="photoInput" style="cursor:pointer;">
-          🖼️ Выбрать общее фото на фон (необязательно)
+          🖼️ Выбрать готовое фото из галереи
         </label>
         <input type="file" id="photoInput" accept="image/*" class="hidden" />
         <div id="photoStatus" style="font-size:12px; color:var(--muted); text-align:center;">
           Фон: стандартный тёмный градиент
         </div>
-        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Сформировать картинку итогов</button>
+        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Обновить картинку итогов</button>
       </div>
 
       <div id="posterPreviewBox" class="poster-preview-box hidden">
@@ -547,6 +695,32 @@
       <button type="button" class="btn-secondary btn-danger" id="newTournamentBtn">Завершить и начать новый турнир</button>
     </div>
   </section>
+</div>
+
+<!-- Полноэкранный видоискатель с примеркой -->
+<div id="cameraModal" class="camera-modal hidden">
+  <div class="camera-top-bar">
+    <button type="button" class="cam-icon-btn" id="closeCameraBtn">✕ Закрыть</button>
+    <span style="font-size:13px; font-weight:700;">Примерка афиши (4:5)</span>
+    <button type="button" class="cam-icon-btn" id="switchCameraBtn">🔄 Камера</button>
+  </div>
+
+  <div class="viewfinder-wrapper">
+    <div class="frame-box">
+      <video id="cameraVideo" autoplay playsinline muted></video>
+      <div class="live-overlay">
+        <div class="live-hint">Поместите команду в свободную зону</div>
+        <div class="live-sheet" id="liveOverlaySheet"></div>
+        <div class="live-champ" id="liveOverlayChamp"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="camera-bottom-bar">
+    <span style="font-size:12px; color:var(--muted); width:80px;">Нажмите съёмку</span>
+    <button type="button" class="shutter-btn" id="snapPhotoBtn" aria-label="Сделать фото"></button>
+    <span style="width:80px;"></span>
+  </div>
 </div>
 
 <nav class="bottom-nav hidden" id="bottomNav">
@@ -569,8 +743,11 @@
   };
 
   let state = null;
-  let uploadedBgImage = null; // Объект Image с командным фото
+  let uploadedBgImage = null;
   let lastGeneratedDataUrl = null;
+
+  let cameraStream = null;
+  let facingMode = 'environment';
 
   function init() {
     loadState();
@@ -661,7 +838,6 @@
       });
     });
 
-    // Загрузка командного фото
     document.getElementById('photoInput').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -678,12 +854,21 @@
       reader.readAsDataURL(file);
     });
 
+    document.getElementById('openCameraBtn').addEventListener('click', openCameraOverlay);
+    document.getElementById('closeCameraBtn').addEventListener('click', closeCameraOverlay);
+    document.getElementById('switchCameraBtn').addEventListener('click', async () => {
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      await startCameraStream();
+    });
+    document.getElementById('snapPhotoBtn').addEventListener('click', captureFromCamera);
+
     document.getElementById('generatePosterBtn').addEventListener('click', generatePoster);
     document.getElementById('sharePosterBtn').addEventListener('click', shareOrDownloadPoster);
     document.getElementById('copyResultsBtn').addEventListener('click', copyResultsText);
 
     document.getElementById('newTournamentBtn').addEventListener('click', () => {
       if (confirm('Завершить текущий турнир и очистить результаты?')) {
+        stopCameraStream();
         state = null;
         uploadedBgImage = null;
         lastGeneratedDataUrl = null;
@@ -693,6 +878,120 @@
         showSetupUI();
       }
     });
+  }
+
+  function renderLiveOverlay() {
+    if (!state) return;
+    const rows = calculateTable(state.activeStandingsTab);
+    const titleStr = state.activeStandingsTab === 'overall'
+      ? `ИТОГИ • ${state.rounds} КР.`
+      : `ИТОГИ • КРУГ ${state.activeStandingsTab}`;
+
+    const sheetEl = document.getElementById('liveOverlaySheet');
+    sheetEl.innerHTML = `
+      <div class="live-sheet-title">${titleStr} (${state.date})</div>
+      ${rows.slice(0, 6).map((r, i) => `
+        <div class="live-row ${i === 0 ? 'top-one' : ''}">
+          <span>${i + 1}. ${r.name}${r.captain ? ` (к. ${r.captain})` : ''}</span>
+          <span>${r.gf}:${r.ga} • <b>${r.pts} очк.</b></span>
+        </div>
+      `).join('')}
+    `;
+
+    const champEl = document.getElementById('liveOverlayChamp');
+    const anyPlayed = state.matches.some(m => m.played);
+    if (anyPlayed && rows.length > 0 && state.activeStandingsTab === 'overall') {
+      champEl.textContent = `🏆 ЧЕМПИОН: ${rows[0].name.toUpperCase()}`;
+      champEl.classList.remove('hidden');
+    } else {
+      champEl.classList.add('hidden');
+    }
+  }
+
+  async function openCameraOverlay() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('Камера недоступна, выберите фото из галереи');
+      document.getElementById('photoInput').click();
+      return;
+    }
+    renderLiveOverlay();
+    document.getElementById('cameraModal').classList.remove('hidden');
+    await startCameraStream();
+  }
+
+  async function startCameraStream() {
+    stopCameraStream();
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 1600 }
+        },
+        audio: false
+      });
+      const video = document.getElementById('cameraVideo');
+      video.srcObject = cameraStream;
+    } catch (err) {
+      showToast('Не удалось открыть камеру — проверьте разрешение');
+      closeCameraOverlay();
+    }
+  }
+
+  function stopCameraStream() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+    }
+  }
+
+  function closeCameraOverlay() {
+    stopCameraStream();
+    document.getElementById('cameraModal').classList.add('hidden');
+  }
+
+  function captureFromCamera() {
+    const video = document.getElementById('cameraVideo');
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      showToast('Кадр ещё не готов, попробуйте ещё раз');
+      return;
+    }
+
+    // Обрезаем кадр в формат 4:5 (1080x1350) по центру
+    const targetW = 1080;
+    const targetH = 1350;
+    const targetRatio = targetW / targetH;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const videoRatio = vw / vh;
+
+    let sx, sy, sw, sh;
+    if (videoRatio > targetRatio) {
+      sh = vh;
+      sw = vh * targetRatio;
+      sx = (vw - sw) / 2;
+      sy = 0;
+    } else {
+      sw = vw;
+      sh = vw / targetRatio;
+      sx = 0;
+      sy = (vh - sh) / 2;
+    }
+
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = targetW;
+    snapCanvas.height = targetH;
+    const sctx = snapCanvas.getContext('2d');
+    sctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+    const img = new Image();
+    img.onload = () => {
+      uploadedBgImage = img;
+      document.getElementById('photoStatus').textContent = '✅ Снимок с примеркой сохранён на фон';
+      closeCameraOverlay();
+      generatePoster();
+    };
+    img.src = snapCanvas.toDataURL('image/jpeg', 0.92);
   }
 
   function renderTeamInputs() {
@@ -1100,7 +1399,6 @@
     `;
   }
 
-  // Вспомогательная функция скруглённого прямоугольника для Canvas
   function roundRect(ctx, x, y, width, height, radius) {
     ctx.beginPath();
     ctx.moveTo(x + radius, y);
@@ -1115,7 +1413,6 @@
     ctx.closePath();
   }
 
-  // Отрисовка итоговой афиши на Canvas (1080 x 1350)
   function generatePoster() {
     const rows = calculateTable(state.activeStandingsTab);
     const canvas = document.createElement('canvas');
@@ -1125,29 +1422,21 @@
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // 1. Фон: фото (если загружено) или спортивный тёмный градиент
     if (uploadedBgImage) {
       const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
       const canvasRatio = W / H;
       let drawW, drawH, offsetX, offsetY;
       if (imgRatio > canvasRatio) {
-        drawH = H;
-        drawW = H * imgRatio;
-        offsetX = -(drawW - W) / 2;
-        offsetY = 0;
+        drawH = H; drawW = H * imgRatio; offsetX = -(drawW - W) / 2; offsetY = 0;
       } else {
-        drawW = W;
-        drawH = W / imgRatio;
-        offsetX = 0;
-        offsetY = -(drawH - H) / 2;
+        drawW = W; drawH = W / imgRatio; offsetX = 0; offsetY = -(drawH - H) / 2;
       }
       ctx.drawImage(uploadedBgImage, offsetX, offsetY, drawW, drawH);
 
-      // Лёгкое затемнение сверху и снизу для читаемости
       const overlay = ctx.createLinearGradient(0, 0, 0, H);
-      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
-      overlay.addColorStop(0.5, 'rgba(15, 23, 42, 0.35)');
-      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.75)');
+      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.50)');
+      overlay.addColorStop(0.5, 'rgba(15, 23, 42, 0.30)');
+      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
       ctx.fillStyle = overlay;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -1159,14 +1448,13 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // 2. Верхняя плашка вида спорта
     const sportText = state.sport === 'hockey' ? '🏒 МИНИ-ТУРНИР • ХОККЕЙ' : '⚽ МИНИ-ТУРНИР • ФУТБОЛ';
     ctx.font = 'bold 30px sans-serif';
     const badgeW = ctx.measureText(sportText).width + 70;
     roundRect(ctx, (W - badgeW) / 2, 65, badgeW, 64, 32);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -1174,7 +1462,6 @@
     ctx.textAlign = 'center';
     ctx.fillText(sportText, W / 2, 108);
 
-    // 3. Стеклянная карточка по центру (с эффектом размытия фона под ней)
     const cardX = 64;
     const cardY = 230;
     const cardW = W - 128;
@@ -1186,8 +1473,7 @@
     ctx.clip();
 
     if (uploadedBgImage) {
-      ctx.filter = 'blur(18px)';
-      // Повторно рисуем фон со сдвигом для эффекта матового стекла
+      ctx.filter = 'blur(16px)';
       const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
       const canvasRatio = W / H;
       let drawW, drawH, offsetX, offsetY;
@@ -1200,16 +1486,15 @@
       ctx.filter = 'none';
     }
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.80)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     ctx.fillRect(cardX, cardY, cardW, cardH);
     ctx.restore();
 
     roundRect(ctx, cardX, cardY, cardW, cardH, 32);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // 4. Заголовок внутри карточки
     const titleStr = state.activeStandingsTab === 'overall'
       ? `ИТОГИ ТУРНИРА • ${state.rounds} КР.`
       : `ИТОГИ • КРУГ ${state.activeStandingsTab}`;
@@ -1229,7 +1514,6 @@
     ctx.font = '26px sans-serif';
     ctx.fillText(state.date || new Date().toLocaleDateString('ru-RU'), W / 2, cardY + 164);
 
-    // 5. Шапка таблицы
     const tableTop = cardY + 215;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.fillRect(cardX + 24, tableTop - 36, cardW - 48, 52);
@@ -1259,24 +1543,20 @@
     ctx.fillText(state.sport === 'hockey' ? 'Шайбы' : 'Мячи', cols.goals, tableTop);
     ctx.fillText('О', cols.pts, tableTop);
 
-    // 6. Строки команд
     rows.forEach((r, idx) => {
       const y = tableTop + 65 + idx * rowH;
 
-      // Подсветка 1-го места
       if (idx === 0) {
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
         ctx.fillRect(cardX + 24, y - 42, cardW - 48, rowH - 12);
       }
 
-      // Медаль или место
       const medals = ['🥇', '🥈', '🥉'];
       ctx.font = 'bold 32px sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.fillText(medals[idx] || `${idx + 1}`, cols.rank, y + 6);
 
-      // Название команды + капитан
       ctx.textAlign = 'left';
       ctx.font = 'bold 31px sans-serif';
       ctx.fillStyle = '#ffffff';
@@ -1289,7 +1569,6 @@
         ctx.fillText(`(кап. ${r.captain})`, cols.team, y + 28);
       }
 
-      // Цифры статистики
       ctx.textAlign = 'center';
       ctx.font = '28px sans-serif';
       ctx.fillStyle = '#e2e8f0';
@@ -1303,7 +1582,6 @@
       ctx.fillStyle = idx === 0 ? '#fde047' : '#4ade80';
       ctx.fillText(`${r.pts}`, cols.pts, y + 8);
 
-      // Разделительная линия
       if (idx < rows.length - 1) {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = 1.5;
@@ -1314,7 +1592,6 @@
       }
     });
 
-    // 7. Плашка чемпиона внизу (если сыгран хотя бы 1 матч)
     const anyPlayed = state.matches.some(m => m.played);
     if (anyPlayed && rows.length > 0 && state.activeStandingsTab === 'overall') {
       const champText = `🏆 ЧЕМПИОН: ${rows[0].name.toUpperCase()}`;
@@ -1323,7 +1600,7 @@
       const cy = cardY + cardH + 45;
 
       roundRect(ctx, (W - cw) / 2, cy, cw, 74, 20);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
       ctx.fill();
       ctx.strokeStyle = '#eab308';
       ctx.lineWidth = 3;
@@ -1334,8 +1611,7 @@
       ctx.fillText(champText, W / 2, cy + 48);
     }
 
-    // 8. Подпись в самом низу
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.font = '22px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Сортировка: Очки → Разница → Забитые → Личные встречи → Победы', W / 2, H - 55);
@@ -1347,13 +1623,11 @@
     showToast('Картинка сформирована!');
   }
 
-  // Отправка картинки в чат (Capacitor Share / Web Share / Скачивание)
   async function shareOrDownloadPoster() {
     if (!lastGeneratedDataUrl) return;
     const fileName = `tournament_${Date.now()}.png`;
 
     try {
-      // 1. Нативный плагин Capacitor (внутри Android APK)
       if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
         const base64Data = lastGeneratedDataUrl.split(',')[1];
         const saved = await window.Capacitor.Plugins.Filesystem.writeFile({
@@ -1370,7 +1644,6 @@
         return;
       }
 
-      // 2. Web Share API (мобильный браузер)
       const res = await fetch(lastGeneratedDataUrl);
       const blob = await res.blob();
       const file = new File([blob], fileName, { type: 'image/png' });
@@ -1382,10 +1655,9 @@
         return;
       }
     } catch (err) {
-      // Если пользователь отменил окно шаринга или метод недоступен — переходим к скачиванию
+      // Переход к скачиванию при отмене или недоступности шаринга
     }
 
-    // 3. Запасной вариант: прямое скачивание файла
     const link = document.createElement('a');
     link.download = fileName;
     link.href = lastGeneratedDataUrl;
@@ -1431,4 +1703,3 @@
 </script>
 </body>
 </html>
-
