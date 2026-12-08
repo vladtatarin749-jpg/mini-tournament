@@ -30,6 +30,10 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
+      - name: Generate Android icons
+        run: |
+          npx @capacitor/assets generate --android --assetPath assets --iconBackgroundColor '#0f172a' --iconBackgroundColorDark '#0f172a'
+
       - name: Sync web assets
         run: npx cap sync android
 
@@ -44,4 +48,3 @@ jobs:
         with:
           name: mini-tournament-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
