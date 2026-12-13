@@ -191,7 +191,7 @@
       color: #fff;
     }
 
-    input[type="text"] {
+    input[type="text"], input[type="number"] {
       width: 100%;
       padding: 10px 12px;
       border-radius: 10px;
@@ -202,7 +202,7 @@
       outline: none;
     }
 
-    input[type="text"]:focus {
+    input[type="text"]:focus, input[type="number"]:focus {
       border-color: var(--blue);
     }
 
@@ -467,6 +467,70 @@
       font-size: 15px;
     }
 
+    /* Таймер матча */
+    .timer-display {
+      text-align: center;
+      font-size: 56px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 2px;
+      padding: 18px 12px;
+      margin: 12px 0;
+      border-radius: 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .timer-display.running {
+      border-color: var(--accent);
+      color: #4ade80;
+    }
+
+    .timer-display.finished {
+      border-color: var(--gold);
+      color: #fde047;
+    }
+
+    .timer-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .custom-time-box {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+
+    .custom-time-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .custom-time-field {
+      flex: 1;
+    }
+
+    .custom-time-field small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
     .poster-preview-box {
       margin-top: 12px;
       text-align: center;
@@ -649,11 +713,11 @@
 
     .nav-item {
       flex: 1;
-      padding: 12px 8px;
+      padding: 12px 4px;
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -757,6 +821,72 @@
     <div id="matchesList"></div>
   </section>
 
+  <section id="timerScreen" class="hidden">
+    <div class="card">
+      <span class="label">⏱️ Быстрый выбор (обычный формат)</span>
+      <div class="row" id="presetMinutesRow">
+        <button type="button" class="pill-btn" data-min="5">5 мин</button>
+        <button type="button" class="pill-btn active" data-min="7">7 мин</button>
+        <button type="button" class="pill-btn" data-min="10">10 мин</button>
+      </div>
+
+      <div class="custom-time-box">
+        <span class="label" style="margin-bottom:6px;">✍️ Ручная настройка длительности</span>
+        <div class="custom-time-row">
+          <div class="custom-time-field">
+            <small>Минуты (0–180)</small>
+            <input type="number" id="customMinInput" min="0" max="180" value="7" />
+          </div>
+          <div class="custom-time-field">
+            <small>Секунды (0–59)</small>
+            <input type="number" id="customSecInput" min="0" max="59" value="0" />
+          </div>
+        </div>
+      </div>
+
+      <div class="timer-display" id="timerDisplay">07:00</div>
+      <div id="timerStatusText" style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:12px;">
+        Готов к запуску
+      </div>
+
+      <div class="timer-controls">
+        <button type="button" class="btn-primary" id="timerStartPauseBtn">▶ Старт</button>
+        <button type="button" class="btn-secondary" id="timerResetBtn">↺ Сброс</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="label">🔊 Свисток судьи и Bluetooth-колонка</span>
+      <div class="toggle-row">
+        <div>
+          <div style="font-size:14px; font-weight:700;">Свисток на старт и финиш тайма</div>
+          <div style="font-size:12px; color:var(--muted);">Звук пойдёт на подключённую колонку/наушники</div>
+        </div>
+        <button type="button" class="pill-btn active" id="whistleToggleBtn" style="flex:0 0 auto; min-width:92px;">ВКЛ</button>
+      </div>
+
+      <div style="margin-top:8px;">
+        <button type="button" class="btn-blue" id="testWhistleBtn">📣 Проверить свисток (тест в колонку)</button>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin:10px 0 0;">
+        Подсказка: перед началом матча убедитесь, что Bluetooth-колонка подключена к телефону и громкость медиа выкручена.
+      </p>
+    </div>
+  </section>
+
+  <section id="teamsEditScreen" class="hidden">
+    <div class="card">
+      <span class="label">✏️ Редактирование команд и капитанов</span>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 12px;">
+        Изменения сразу обновятся в списке матчей, таблицах и на итоговой афише.
+      </p>
+      <div id="liveTeamInputs"></div>
+      <div style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="saveLiveTeamsBtn">💾 Сохранить изменения</button>
+      </div>
+    </div>
+  </section>
+
   <section id="standingsScreen" class="hidden">
     <div class="tabs" id="standingsTabs"></div>
     <div class="table-wrap" id="standingsTableWrap"></div>
@@ -818,13 +948,15 @@
 
 <nav class="bottom-nav hidden" id="bottomNav">
   <button type="button" class="nav-item active" data-view="matches">Матчи</button>
-  <button type="button" class="nav-item" data-view="standings">Таблицы и итоги</button>
+  <button type="button" class="nav-item" data-view="timer">Таймер</button>
+  <button type="button" class="nav-item" data-view="teams">Команды</button>
+  <button type="button" class="nav-item" data-view="standings">Итоги</button>
 </nav>
 
 <div class="toast" id="toast">Готово!</div>
 
 <script>
-  const STORAGE_KEY = 'mini_tournament_state_v2';
+  const STORAGE_KEY = 'mini_tournament_state_v3';
 
   let setupConfig = {
     sport: 'football',
@@ -841,6 +973,14 @@
 
   let cameraStream = null;
   let facingMode = 'environment';
+
+  // Состояние таймера и свистка
+  let timerDurationSec = 7 * 60;
+  let timerRemainingSec = 7 * 60;
+  let timerRunning = false;
+  let timerInterval = null;
+  let whistleEnabled = true;
+  let audioCtx = null;
 
   function dismissSplash() {
     const splash = document.getElementById('splashScreen');
@@ -878,12 +1018,217 @@
     }
   }
 
+  function ensureAudioContext() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!audioCtx) {
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function playSingleWhistle(startOffsetSec = 0, durationSec = 0.55) {
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+
+    try {
+      const now = ctx.currentTime + startOffsetSec;
+      const osc = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      const mainGain = ctx.createGain();
+
+      // Судейский свисток: высокий тон с трелью ~38 Гц
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2820, now);
+      osc.frequency.exponentialRampToValueAtTime(2680, now + durationSec);
+
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(38, now);
+      lfoGain.gain.setValueAtTime(95, now);
+
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      mainGain.gain.setValueAtTime(0.001, now);
+      mainGain.gain.linearRampToValueAtTime(0.45, now + 0.03);
+      mainGain.gain.setValueAtTime(0.45, now + durationSec - 0.06);
+      mainGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+      osc.connect(mainGain);
+      mainGain.connect(ctx.destination);
+
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(now + durationSec + 0.02);
+      lfo.stop(now + durationSec + 0.02);
+    } catch (e) {}
+  }
+
+  function playRefereeWhistle(pattern = 'start') {
+    if (!whistleEnabled) return;
+    if (pattern === 'start') {
+      playSingleWhistle(0, 0.55);
+    } else if (pattern === 'end') {
+      // Двойной финальный свисток
+      playSingleWhistle(0, 0.42);
+      playSingleWhistle(0.56, 0.72);
+    } else {
+      playSingleWhistle(0, 0.5);
+    }
+  }
+
+  function formatMMSS(sec) {
+    const safe = Math.max(0, Math.floor(sec));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function syncPresetHighlight(totalSec) {
+    document.querySelectorAll('#presetMinutesRow .pill-btn').forEach(btn => {
+      const presetSec = Number(btn.dataset.min) * 60;
+      btn.classList.toggle('active', totalSec === presetSec);
+    });
+  }
+
+  function updateTimerUI() {
+    const disp = document.getElementById('timerDisplay');
+    const statusEl = document.getElementById('timerStatusText');
+    const startPauseBtn = document.getElementById('timerStartPauseBtn');
+
+    if (disp) {
+      disp.textContent = formatMMSS(timerRemainingSec);
+      disp.classList.remove('running', 'finished');
+      if (timerRunning) {
+        disp.classList.add('running');
+      } else if (timerRemainingSec === 0) {
+        disp.classList.add('finished');
+      }
+    }
+
+    if (statusEl) {
+      if (timerRunning) {
+        statusEl.textContent = '⏱️ Тайм идёт...';
+      } else if (timerRemainingSec === 0) {
+        statusEl.textContent = '🏁 Время тайма вышло!';
+      } else if (timerRemainingSec < timerDurationSec) {
+        statusEl.textContent = '⏸ На паузе';
+      } else {
+        statusEl.textContent = `Длительность тайма: ${formatMMSS(timerDurationSec)} • Готов к запуску`;
+      }
+    }
+
+    if (startPauseBtn) {
+      startPauseBtn.textContent = timerRunning ? '⏸ Пауза' : '▶ Старт';
+    }
+  }
+
+  function stopTimerInterval() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    timerRunning = false;
+  }
+
+  function toggleTimerStartPause() {
+    ensureAudioContext();
+    if (timerRunning) {
+      stopTimerInterval();
+      updateTimerUI();
+      return;
+    }
+
+    if (timerRemainingSec <= 0) {
+      timerRemainingSec = timerDurationSec;
+    }
+
+    timerRunning = true;
+    updateTimerUI();
+    playRefereeWhistle('start');
+
+    let lastTick = Date.now();
+    timerInterval = setInterval(() => {
+      const now = Date.now();
+      const elapsed = Math.floor((now - lastTick) / 1000);
+      if (elapsed >= 1) {
+        lastTick += elapsed * 1000;
+        timerRemainingSec = Math.max(0, timerRemainingSec - elapsed);
+        updateTimerUI();
+
+        if (timerRemainingSec <= 0) {
+          stopTimerInterval();
+          updateTimerUI();
+          playRefereeWhistle('end');
+          showToast('🏁 Конец тайма! Свисток судьи');
+        }
+      }
+    }, 250);
+  }
+
+  function resetTimer() {
+    if (timerRunning && !confirm('Таймер сейчас идёт. Сбросить время?')) {
+      return;
+    }
+    stopTimerInterval();
+    timerRemainingSec = timerDurationSec;
+    updateTimerUI();
+  }
+
+  function applyManualTimeFromInputs() {
+    const minInp = document.getElementById('customMinInput');
+    const secInp = document.getElementById('customSecInput');
+    if (!minInp || !secInp) return;
+
+    let m = parseInt(minInp.value, 10);
+    let s = parseInt(secInp.value, 10);
+
+    if (isNaN(m) || m < 0) m = 0;
+    if (m > 180) m = 180;
+    if (isNaN(s) || s < 0) s = 0;
+    if (s > 59) s = 59;
+
+    const total = m * 60 + s;
+    if (total <= 0) {
+      return;
+    }
+
+    stopTimerInterval();
+    timerDurationSec = total;
+    timerRemainingSec = total;
+    minInp.value = String(m);
+    secInp.value = String(s);
+    syncPresetHighlight(total);
+    updateTimerUI();
+  }
+
+  function setTimerDuration(minutes, seconds = 0) {
+    stopTimerInterval();
+    const total = Math.max(1, Math.min(180 * 60 + 59, Number(minutes) * 60 + Number(seconds)));
+    timerDurationSec = total;
+    timerRemainingSec = total;
+    document.getElementById('customMinInput').value = String(Math.floor(total / 60));
+    document.getElementById('customSecInput').value = String(total % 60);
+    syncPresetHighlight(total);
+    updateTimerUI();
+  }
+
   function init() {
     initSplashScreen();
     try {
       loadState();
       bindSetupEvents();
       renderTeamInputs();
+      syncPresetHighlight(timerDurationSec);
+      updateTimerUI();
 
       if (state) {
         showTournamentUI();
@@ -929,6 +1274,27 @@
     setTimeout(() => el.classList.remove('show'), 2400);
   }
 
+  function switchMainView(view) {
+    document.querySelectorAll('.nav-item').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === view);
+    });
+
+    document.getElementById('matchesScreen').classList.toggle('hidden', view !== 'matches');
+    document.getElementById('timerScreen').classList.toggle('hidden', view !== 'timer');
+    document.getElementById('teamsEditScreen').classList.toggle('hidden', view !== 'teams');
+    document.getElementById('standingsScreen').classList.toggle('hidden', view !== 'standings');
+
+    if (view === 'matches') {
+      renderMatchesScreen();
+    } else if (view === 'timer') {
+      updateTimerUI();
+    } else if (view === 'teams') {
+      renderLiveTeamInputs();
+    } else if (view === 'standings') {
+      renderStandingsScreen();
+    }
+  }
+
   function bindSetupEvents() {
     document.querySelectorAll('#sportSelector .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -966,21 +1332,43 @@
     document.getElementById('startBtn').addEventListener('click', createTournament);
 
     document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchMainView(btn.dataset.view));
+    });
+
+    // События таймера и свистка
+    document.querySelectorAll('#presetMinutesRow .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const view = btn.dataset.view;
-        if (view === 'matches') {
-          document.getElementById('matchesScreen').classList.remove('hidden');
-          document.getElementById('standingsScreen').classList.add('hidden');
-          renderMatchesScreen();
-        } else {
-          document.getElementById('matchesScreen').classList.add('hidden');
-          document.getElementById('standingsScreen').classList.remove('hidden');
-          renderStandingsScreen();
-        }
+        setTimerDuration(Number(btn.dataset.min), 0);
       });
     });
+
+    document.getElementById('customMinInput').addEventListener('input', applyManualTimeFromInputs);
+    document.getElementById('customSecInput').addEventListener('input', applyManualTimeFromInputs);
+    document.getElementById('customMinInput').addEventListener('blur', () => {
+      if (timerDurationSec <= 0) setTimerDuration(7, 0);
+    });
+    document.getElementById('customSecInput').addEventListener('blur', () => {
+      if (timerDurationSec <= 0) setTimerDuration(7, 0);
+    });
+
+    document.getElementById('timerStartPauseBtn').addEventListener('click', toggleTimerStartPause);
+    document.getElementById('timerResetBtn').addEventListener('click', resetTimer);
+
+    document.getElementById('whistleToggleBtn').addEventListener('click', (e) => {
+      whistleEnabled = !whistleEnabled;
+      e.currentTarget.textContent = whistleEnabled ? 'ВКЛ' : 'ВЫКЛ';
+      e.currentTarget.classList.toggle('active', whistleEnabled);
+      showToast(whistleEnabled ? 'Свисток включён' : 'Свисток выключен');
+    });
+
+    document.getElementById('testWhistleBtn').addEventListener('click', () => {
+      ensureAudioContext();
+      playSingleWhistle(0, 0.55);
+      showToast('📣 Тест свистка отправлен');
+    });
+
+    // Сохранение правок команд по ходу турнира
+    document.getElementById('saveLiveTeamsBtn').addEventListener('click', saveLiveTeamEdits);
 
     document.getElementById('photoInput').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1013,6 +1401,7 @@
     document.getElementById('newTournamentBtn').addEventListener('click', () => {
       if (confirm('Завершить текущий турнир и очистить результаты?')) {
         stopCameraStream();
+        stopTimerInterval();
         state = null;
         uploadedBgImage = null;
         lastGeneratedDataUrl = null;
@@ -1022,6 +1411,48 @@
         showSetupUI();
       }
     });
+  }
+
+  function renderLiveTeamInputs() {
+    if (!state) return;
+    const container = document.getElementById('liveTeamInputs');
+    container.innerHTML = '';
+
+    state.teams.forEach((team, idx) => {
+      const block = document.createElement('div');
+      block.className = 'team-input-block';
+      block.innerHTML = `
+        <div class="team-num">${idx + 1}</div>
+        <div class="team-fields">
+          <input type="text" class="live-name-in" data-id="${team.id}" maxlength="22" value="${team.name}" placeholder="Название команды" />
+          <input type="text" class="captain-input live-cap-in" data-id="${team.id}" maxlength="22" value="${team.captain || ''}" placeholder="Капитан (необязательно)" />
+        </div>
+      `;
+      container.appendChild(block);
+    });
+  }
+
+  function saveLiveTeamEdits() {
+    if (!state) return;
+    const nameInputs = document.querySelectorAll('.live-name-in');
+    const capInputs = document.querySelectorAll('.live-cap-in');
+
+    nameInputs.forEach((inp, idx) => {
+      const team = state.teams[idx];
+      if (!team) return;
+      const cleanedName = (inp.value || '').trim();
+      team.name = cleanedName || `Команда ${idx + 1}`;
+    });
+
+    capInputs.forEach((inp, idx) => {
+      const team = state.teams[idx];
+      if (!team) return;
+      team.captain = (inp.value || '').trim();
+    });
+
+    saveState();
+    renderLiveTeamInputs();
+    showToast('✅ Команды и капитаны обновлены');
   }
 
   function renderLiveOverlay() {
@@ -1235,6 +1666,8 @@
   function showSetupUI() {
     document.getElementById('setupScreen').classList.remove('hidden');
     document.getElementById('matchesScreen').classList.add('hidden');
+    document.getElementById('timerScreen').classList.add('hidden');
+    document.getElementById('teamsEditScreen').classList.add('hidden');
     document.getElementById('standingsScreen').classList.add('hidden');
     document.getElementById('bottomNav').classList.add('hidden');
     document.getElementById('headerTitle').textContent = 'Мини-Турнир';
@@ -1250,12 +1683,7 @@
     document.getElementById('headerTitle').textContent = `${sportIcon} Турнир (${state.rounds} кр.)`;
     document.getElementById('headerBadge').textContent = ptsLabel;
 
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-    document.querySelector('.nav-item[data-view="matches"]').classList.add('active');
-    document.getElementById('matchesScreen').classList.remove('hidden');
-    document.getElementById('standingsScreen').classList.add('hidden');
-
-    renderMatchesScreen();
+    switchMainView('matches');
   }
 
   function renderMatchesScreen() {
