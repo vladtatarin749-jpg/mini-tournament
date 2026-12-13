@@ -33,6 +33,88 @@
       padding-bottom: 84px;
     }
 
+    /* Начальная заставка с видео и кнопкой внизу */
+    .splash-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: #050811;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 28px 20px 34px;
+      overflow: hidden;
+    }
+
+    .splash-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+
+    .splash-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(5, 8, 17, 0.55) 0%,
+        rgba(5, 8, 17, 0.25) 45%,
+        rgba(5, 8, 17, 0.88) 100%
+      );
+      z-index: 1;
+    }
+
+    .splash-header {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      margin-top: 12px;
+    }
+
+    .splash-title {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+    }
+
+    .splash-subtitle {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: #cbd5e1;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+    }
+
+    .splash-footer {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    .splash-start-btn {
+      width: 100%;
+      padding: 16px 20px;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #052e16;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(34, 197, 94, 0.35);
+    }
+
+    .splash-start-btn:active {
+      background: var(--accent-hover);
+      transform: scale(0.98);
+    }
+
     header {
       background: var(--card);
       padding: 14px 16px;
@@ -606,6 +688,18 @@
 </head>
 <body>
 
+<div id="splashScreen" class="splash-screen">
+  <video id="splashVideo" class="splash-video" src="intro.mp4" autoplay loop muted playsinline></video>
+  <div class="splash-scrim"></div>
+  <div class="splash-header">
+    <h2 class="splash-title">МИНИ-ТУРНИР</h2>
+    <p class="splash-subtitle">Футбол и хоккей • Таблицы и афиша</p>
+  </div>
+  <div class="splash-footer">
+    <button type="button" class="splash-start-btn" id="splashStartBtn">Начать</button>
+  </div>
+</div>
+
 <header>
   <h1 id="headerTitle">Мини-Турнир</h1>
   <span class="badge" id="headerBadge">Настройка</span>
@@ -748,7 +842,25 @@
   let cameraStream = null;
   let facingMode = 'environment';
 
+  function initSplashScreen() {
+    const splash = document.getElementById('splashScreen');
+    const video = document.getElementById('splashVideo');
+    const startBtn = document.getElementById('splashStartBtn');
+
+    if (video) {
+      video.play().catch(() => {});
+    }
+
+    startBtn.addEventListener('click', () => {
+      if (video) {
+        video.pause();
+      }
+      splash.classList.add('hidden');
+    });
+  }
+
   function init() {
+    initSplashScreen();
     loadState();
     bindSetupEvents();
     renderTeamInputs();
@@ -1460,7 +1572,6 @@
     ctx.textAlign = 'center';
     ctx.fillText(sportText, W / 2, 70);
 
-    // Таблица размещена ниже (cardY = 760), чтобы освободить верхнюю часть кадра для участников
     const visibleRows = rows.slice(0, 6);
     const cardX = 52;
     const cardW = W - 104;
