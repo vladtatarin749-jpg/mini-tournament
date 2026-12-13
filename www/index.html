@@ -555,6 +555,149 @@
       padding: 10px 0;
     }
 
+    /* Интерактивный холст ручного позиционирования 16:9 */
+    .poster-editor-box {
+      margin-top: 12px;
+    }
+
+    .poster-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .poster-stage-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    .draggable-widget {
+      position: absolute;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      z-index: 5;
+      transition: box-shadow 0.12s;
+    }
+
+    .draggable-widget.dragging {
+      cursor: grabbing;
+      z-index: 15;
+      box-shadow: 0 0 0 2px #38bdf8, 0 12px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .stage-table-card {
+      width: 66%;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 10px;
+      padding: 6px 8px;
+      color: #fff;
+    }
+
+    .stage-table-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 9px;
+      font-weight: 800;
+      margin-bottom: 3px;
+      gap: 6px;
+    }
+
+    .stage-table-sub {
+      font-size: 8px;
+      color: #cbd5e1;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .stage-row {
+      display: grid;
+      grid-template-columns: 18px 1fr 22px 22px 28px;
+      align-items: center;
+      gap: 3px;
+      font-size: 8.5px;
+      padding: 2px 3px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .stage-row:last-child {
+      border-bottom: none;
+    }
+
+    .stage-row.top-one {
+      background: rgba(34, 197, 94, 0.24);
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .stage-row-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    .stage-row-num {
+      text-align: center;
+    }
+
+    .stage-row-pts {
+      text-align: right;
+      font-weight: 800;
+      color: #4ade80;
+    }
+
+    .stage-row.top-one .stage-row-pts {
+      color: #fde047;
+    }
+
+    .stage-champ-card {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid #eab308;
+      border-radius: 10px;
+      padding: 6px 10px;
+      min-width: 112px;
+      max-width: 34%;
+      text-align: center;
+      color: #fff;
+    }
+
+    .stage-champ-label {
+      font-size: 8px;
+      font-weight: 800;
+      color: #fde047;
+      letter-spacing: 0.3px;
+    }
+
+    .stage-champ-name {
+      font-size: 10px;
+      font-weight: 800;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .poster-actions-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
     .poster-preview-box {
       margin-top: 12px;
       text-align: center;
@@ -929,7 +1072,7 @@
     </p>
 
     <div class="card">
-      <span class="label">📸 Итоговая афиша 16:9 (картинка для чата)</span>
+      <span class="label">📸 Итоговая афиша 16:9 (ручное размещение)</span>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" class="btn-primary" id="openCameraBtn">📷 Сфотографировать ряд команд (16:9)</button>
         <label class="btn-secondary" for="photoInput" style="cursor:pointer;">
@@ -939,7 +1082,26 @@
         <div id="photoStatus" style="font-size:12px; color:var(--muted); text-align:center;">
           Фон: стандартный тёмный градиент (16:9)
         </div>
-        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Обновить картинку итогов (16:9)</button>
+      </div>
+
+      <div class="poster-editor-box" id="posterEditorBox">
+        <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">
+          ✋ Перетаскивайте таблицу и плашку победителя пальцем по фото:
+        </div>
+        <div class="poster-stage" id="posterStage">
+          <img id="posterStageBg" class="poster-stage-bg" alt="Фон афиши" />
+          <div id="draggableTable" class="draggable-widget stage-table-card"></div>
+          <div id="draggableChamp" class="draggable-widget stage-champ-card hidden"></div>
+        </div>
+
+        <div class="poster-actions-row">
+          <button type="button" class="btn-secondary" id="resetLayoutBtn" style="flex:0 0 auto; width:auto; padding:12px 14px;">
+            ↺ Позиция по умолчанию
+          </button>
+          <button type="button" class="btn-blue" id="generatePosterBtn" style="flex:1;">
+            🎨 Собрать PNG с этой раскладкой
+          </button>
+        </div>
       </div>
 
       <div id="posterPreviewBox" class="poster-preview-box hidden">
@@ -1003,7 +1165,19 @@
 
   let state = null;
   let uploadedBgImage = null;
+  let uploadedBgDataUrl = null;
   let lastGeneratedDataUrl = null;
+
+  // Относительные координаты (0..1) верхнего левого угла блоков на холсте 16:9
+  const DEFAULT_WIDGET_LAYOUT = {
+    table: { rx: 0.025, ry: 0.56 },
+    champ: { rx: 0.71, ry: 0.77 }
+  };
+
+  let widgetLayout = {
+    table: { ...DEFAULT_WIDGET_LAYOUT.table },
+    champ: { ...DEFAULT_WIDGET_LAYOUT.champ }
+  };
 
   let cameraStream = null;
   let facingMode = 'environment';
@@ -1345,6 +1519,7 @@
     try {
       loadState();
       bindSetupEvents();
+      initDraggableWidgets();
       renderTeamInputs();
       syncPresetHighlight(timerDurationSec);
       updateTimerUI();
@@ -1499,8 +1674,10 @@
         const img = new Image();
         img.onload = () => {
           uploadedBgImage = img;
+          uploadedBgDataUrl = ev.target.result;
           document.getElementById('photoStatus').textContent = `✅ Фото загружено (${file.name})`;
-          generatePoster();
+          renderPosterStage();
+          showToast('Фото добавлено — перетащите таблицу в нужное место');
         };
         img.src = ev.target.result;
       };
@@ -1515,6 +1692,13 @@
     });
     document.getElementById('snapPhotoBtn').addEventListener('click', captureFromCamera);
 
+    document.getElementById('resetLayoutBtn').addEventListener('click', () => {
+      widgetLayout.table = { ...DEFAULT_WIDGET_LAYOUT.table };
+      widgetLayout.champ = { ...DEFAULT_WIDGET_LAYOUT.champ };
+      applyWidgetPositionsToStage();
+      showToast('Позиции сброшены в стандартные');
+    });
+
     document.getElementById('generatePosterBtn').addEventListener('click', generatePoster);
     document.getElementById('sharePosterBtn').addEventListener('click', shareOrDownloadPoster);
     document.getElementById('copyResultsBtn').addEventListener('click', copyResultsText);
@@ -1527,13 +1711,174 @@
         activeMatchLabel = '';
         state = null;
         uploadedBgImage = null;
+        uploadedBgDataUrl = null;
         lastGeneratedDataUrl = null;
+        widgetLayout.table = { ...DEFAULT_WIDGET_LAYOUT.table };
+        widgetLayout.champ = { ...DEFAULT_WIDGET_LAYOUT.champ };
         document.getElementById('posterPreviewBox').classList.add('hidden');
         document.getElementById('photoStatus').textContent = 'Фон: стандартный тёмный градиент (16:9)';
         saveState();
         showSetupUI();
       }
     });
+  }
+
+  function applyWidgetPositionsToStage() {
+    const stage = document.getElementById('posterStage');
+    const tableEl = document.getElementById('draggableTable');
+    const champEl = document.getElementById('draggableChamp');
+    if (!stage || !tableEl) return;
+
+    const stageW = stage.clientWidth;
+    const stageH = stage.clientHeight;
+    if (!stageW || !stageH) return;
+
+    function clampAndPlace(el, pos) {
+      const elW = el.offsetWidth;
+      const elH = el.offsetHeight;
+      const maxX = Math.max(0, stageW - elW);
+      const maxY = Math.max(0, stageH - elH);
+      let leftPx = pos.rx * stageW;
+      let topPx = pos.ry * stageH;
+      leftPx = Math.max(0, Math.min(maxX, leftPx));
+      topPx = Math.max(0, Math.min(maxY, topPx));
+      pos.rx = stageW > 0 ? leftPx / stageW : pos.rx;
+      pos.ry = stageH > 0 ? topPx / stageH : pos.ry;
+      el.style.left = `${leftPx}px`;
+      el.style.top = `${topPx}px`;
+    }
+
+    clampAndPlace(tableEl, widgetLayout.table);
+    if (champEl && !champEl.classList.contains('hidden')) {
+      clampAndPlace(champEl, widgetLayout.champ);
+    }
+  }
+
+  function bindDragToWidget(el, key) {
+    let dragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let startLeftPx = 0;
+    let startTopPx = 0;
+
+    el.addEventListener('pointerdown', (e) => {
+      const stage = document.getElementById('posterStage');
+      if (!stage) return;
+      e.preventDefault();
+      dragging = true;
+      el.classList.add('dragging');
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+
+      startClientX = e.clientX;
+      startClientY = e.clientY;
+      startLeftPx = parseFloat(el.style.left) || (widgetLayout[key].rx * stage.clientWidth);
+      startTopPx = parseFloat(el.style.top) || (widgetLayout[key].ry * stage.clientHeight);
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const stage = document.getElementById('posterStage');
+      if (!stage) return;
+      e.preventDefault();
+
+      const dx = e.clientX - startClientX;
+      const dy = e.clientY - startClientY;
+
+      const stageW = stage.clientWidth;
+      const stageH = stage.clientHeight;
+      const maxX = Math.max(0, stageW - el.offsetWidth);
+      const maxY = Math.max(0, stageH - el.offsetHeight);
+
+      const nextLeft = Math.max(0, Math.min(maxX, startLeftPx + dx));
+      const nextTop = Math.max(0, Math.min(maxY, startTopPx + dy));
+
+      el.style.left = `${nextLeft}px`;
+      el.style.top = `${nextTop}px`;
+      widgetLayout[key].rx = stageW > 0 ? nextLeft / stageW : 0;
+      widgetLayout[key].ry = stageH > 0 ? nextTop / stageH : 0;
+    });
+
+    function finishDrag(e) {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove('dragging');
+      try { el.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+
+    el.addEventListener('pointerup', finishDrag);
+    el.addEventListener('pointercancel', finishDrag);
+  }
+
+  function initDraggableWidgets() {
+    bindDragToWidget(document.getElementById('draggableTable'), 'table');
+    bindDragToWidget(document.getElementById('draggableChamp'), 'champ');
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('standingsScreen').classList.contains('hidden')) {
+        applyWidgetPositionsToStage();
+      }
+    });
+  }
+
+  function renderPosterStage() {
+    if (!state) return;
+    const bgImg = document.getElementById('posterStageBg');
+    if (bgImg) {
+      if (uploadedBgDataUrl) {
+        bgImg.src = uploadedBgDataUrl;
+        bgImg.style.opacity = '1';
+      } else {
+        bgImg.removeAttribute('src');
+        bgImg.style.opacity = '0';
+      }
+    }
+
+    const rows = calculateTable(state.activeStandingsTab).slice(0, 6);
+    const titleStr = state.activeStandingsTab === 'overall'
+      ? `ИТОГИ • ${state.rounds} КР.`
+      : `ИТОГИ • КРУГ ${state.activeStandingsTab}`;
+    const sysStr = state.scoring === 'hockey' ? '2–1–0' : '3–1–0';
+    const goalShort = state.sport === 'hockey' ? 'Ш' : 'Г';
+
+    const tableEl = document.getElementById('draggableTable');
+    tableEl.innerHTML = `
+      <div class="stage-table-head">
+        <span>${titleStr}</span>
+        <span class="stage-table-sub">${sysStr} • ${state.date}</span>
+      </div>
+      <div class="stage-row" style="color:#94a3b8;font-weight:700;">
+        <span class="stage-row-num">#</span>
+        <span class="stage-row-name">Команда</span>
+        <span class="stage-row-num">И</span>
+        <span class="stage-row-num">${goalShort}</span>
+        <span class="stage-row-pts" style="color:#94a3b8;">О</span>
+      </div>
+      ${rows.map((r, idx) => {
+        const cap = r.captain ? ` (к. ${r.captain})` : '';
+        return `
+          <div class="stage-row ${idx === 0 ? 'top-one' : ''}">
+            <span class="stage-row-num">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : (idx + 1)}</span>
+            <span class="stage-row-name">${r.name}${cap}</span>
+            <span class="stage-row-num">${r.played}</span>
+            <span class="stage-row-num">${r.gf}:${r.ga}</span>
+            <span class="stage-row-pts">${r.pts}</span>
+          </div>
+        `;
+      }).join('')}
+    `;
+
+    const champEl = document.getElementById('draggableChamp');
+    const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
+    if (anyFinished && rows.length > 0 && state.activeStandingsTab === 'overall') {
+      champEl.innerHTML = `
+        <div class="stage-champ-label">🏆 ЧЕМПИОН</div>
+        <div class="stage-champ-name">${rows[0].name.toUpperCase()}</div>
+      `;
+      champEl.classList.remove('hidden');
+    } else {
+      champEl.classList.add('hidden');
+    }
+
+    requestAnimationFrame(applyWidgetPositionsToStage);
   }
 
   function renderLiveTeamInputs() {
@@ -1717,14 +2062,17 @@
       return;
     }
 
+    const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.92);
     const img = new Image();
     img.onload = () => {
       uploadedBgImage = img;
+      uploadedBgDataUrl = dataUrl;
       document.getElementById('photoStatus').textContent = '✅ Горизонтальный кадр 16:9 сохранён на фон';
       closeCameraOverlay();
-      generatePoster();
+      renderPosterStage();
+      showToast('Кадр сохранён — перетащите таблицу при необходимости');
     };
-    img.src = snapCanvas.toDataURL('image/jpeg', 0.92);
+    img.src = dataUrl;
   }
 
   function renderTeamInputs() {
@@ -2020,7 +2368,7 @@
       h.played++;
       a.played++;
       h.gf += m.homeScore;
-      h.ga += m.awayScore;
+      a.ga += m.awayScore;
       a.gf += m.awayScore;
       a.ga += m.homeScore;
 
@@ -2164,6 +2512,8 @@
         </tbody>
       </table>
     `;
+
+    renderPosterStage();
   }
 
   function roundRect(ctx, x, y, width, height, radius) {
@@ -2192,9 +2542,9 @@
     if (uploadedBgImage) {
       drawCoverImage(ctx, uploadedBgImage, W, H);
       const overlay = ctx.createLinearGradient(0, 0, 0, H);
-      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.10)');
-      overlay.addColorStop(0.58, 'rgba(15, 23, 42, 0.18)');
-      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
+      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.08)');
+      overlay.addColorStop(0.58, 'rgba(15, 23, 42, 0.14)');
+      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.58)');
       ctx.fillStyle = overlay;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -2224,12 +2574,15 @@
     const rowH = 38;
     const headerBlockH = 74;
     const cardH = headerBlockH + visibleRows.length * rowH;
+    const cardW = 830;
+
     const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
     const showChamp = anyFinished && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
+    const boxW = 360;
+    const boxH = 112;
 
-    const cardX = 32;
-    const cardW = showChamp ? 830 : W - 64;
-    const cardY = H - 24 - cardH;
+    const cardX = Math.max(16, Math.min(W - cardW - 16, Math.round(widgetLayout.table.rx * W)));
+    const cardY = Math.max(16, Math.min(H - cardH - 16, Math.round(widgetLayout.table.ry * H)));
 
     roundRect(ctx, cardX, cardY, cardW, cardH, 18);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
@@ -2316,10 +2669,8 @@
     });
 
     if (showChamp) {
-      const boxX = cardX + cardW + 18;
-      const boxW = W - boxX - 32;
-      const boxH = 112;
-      const boxY = H - 24 - boxH;
+      const boxX = Math.max(16, Math.min(W - boxW - 16, Math.round(widgetLayout.champ.rx * W)));
+      const boxY = Math.max(16, Math.min(H - boxH - 16, Math.round(widgetLayout.champ.ry * H)));
 
       roundRect(ctx, boxX, boxY, boxW, boxH, 18);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
