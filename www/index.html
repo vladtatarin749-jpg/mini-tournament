@@ -213,6 +213,36 @@
       border-color: var(--blue);
     }
 
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+      cursor: pointer;
+      margin: 4px 0 0;
+    }
+
+    .slider-box {
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 2px;
+    }
+
+    .slider-val {
+      color: #60a5fa;
+      font-variant-numeric: tabular-nums;
+    }
+
     .team-input-block {
       display: flex;
       align-items: flex-start;
@@ -555,7 +585,7 @@
       padding: 10px 0;
     }
 
-    /* Интерактивный холст ручного позиционирования 16:9 */
+    /* Интерактивный холст ручного позиционирования и масштаба 16:9 */
     .poster-editor-box {
       margin-top: 12px;
     }
@@ -586,6 +616,7 @@
       cursor: grab;
       touch-action: none;
       user-select: none;
+      transform-origin: top left;
       z-index: 5;
       transition: box-shadow 0.12s;
     }
@@ -1072,7 +1103,7 @@
     </p>
 
     <div class="card">
-      <span class="label">📸 Итоговая афиша 16:9 (ручное размещение)</span>
+      <span class="label">📸 Итоговая афиша 16:9 (размер и положение)</span>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" class="btn-primary" id="openCameraBtn">📷 Сфотографировать ряд команд (16:9)</button>
         <label class="btn-secondary" for="photoInput" style="cursor:pointer;">
@@ -1086,7 +1117,7 @@
 
       <div class="poster-editor-box" id="posterEditorBox">
         <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">
-          ✋ Перетаскивайте таблицу и плашку победителя пальцем по фото:
+          ✋ Перетаскивайте блоки по фото и подбирайте масштаб ползунками:
         </div>
         <div class="poster-stage" id="posterStage">
           <img id="posterStageBg" class="poster-stage-bg" alt="Фон афиши" />
@@ -1094,9 +1125,25 @@
           <div id="draggableChamp" class="draggable-widget stage-champ-card hidden"></div>
         </div>
 
+        <div class="slider-box">
+          <div class="slider-header">
+            <span>📏 Размер таблицы</span>
+            <span class="slider-val" id="tableScaleVal">100%</span>
+          </div>
+          <input type="range" id="tableScaleSlider" min="50" max="120" step="5" value="100" />
+        </div>
+
+        <div class="slider-box" id="champScaleBox">
+          <div class="slider-header">
+            <span>🏆 Размер плашки чемпиона</span>
+            <span class="slider-val" id="champScaleVal">100%</span>
+          </div>
+          <input type="range" id="champScaleSlider" min="60" max="130" step="5" value="100" />
+        </div>
+
         <div class="poster-actions-row">
           <button type="button" class="btn-secondary" id="resetLayoutBtn" style="flex:0 0 auto; width:auto; padding:12px 14px;">
-            ↺ Позиция по умолчанию
+            ↺ Сброс
           </button>
           <button type="button" class="btn-blue" id="generatePosterBtn" style="flex:1;">
             🎨 Собрать PNG с этой раскладкой
@@ -1168,10 +1215,10 @@
   let uploadedBgDataUrl = null;
   let lastGeneratedDataUrl = null;
 
-  // Относительные координаты (0..1) верхнего левого угла блоков на холсте 16:9
+  // Относительные координаты (0..1) и масштаб блоков на холсте 16:9
   const DEFAULT_WIDGET_LAYOUT = {
-    table: { rx: 0.025, ry: 0.56 },
-    champ: { rx: 0.71, ry: 0.77 }
+    table: { rx: 0.025, ry: 0.56, scale: 1.0 },
+    champ: { rx: 0.71, ry: 0.77, scale: 1.0 }
   };
 
   let widgetLayout = {
@@ -1593,6 +1640,21 @@
     }
   }
 
+  function syncSliderControls() {
+    const tSlider = document.getElementById('tableScaleSlider');
+    const cSlider = document.getElementById('champScaleSlider');
+    const tVal = document.getElementById('tableScaleVal');
+    const cVal = document.getElementById('champScaleVal');
+
+    const tPct = Math.round((widgetLayout.table.scale || 1) * 100);
+    const cPct = Math.round((widgetLayout.champ.scale || 1) * 100);
+
+    if (tSlider) tSlider.value = String(tPct);
+    if (cSlider) cSlider.value = String(cPct);
+    if (tVal) tVal.textContent = `${tPct}%`;
+    if (cVal) cVal.textContent = `${cPct}%`;
+  }
+
   function bindSetupEvents() {
     document.querySelectorAll('#sportSelector .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1677,7 +1739,7 @@
           uploadedBgDataUrl = ev.target.result;
           document.getElementById('photoStatus').textContent = `✅ Фото загружено (${file.name})`;
           renderPosterStage();
-          showToast('Фото добавлено — перетащите таблицу в нужное место');
+          showToast('Фото добавлено — настройте размер и положение');
         };
         img.src = ev.target.result;
       };
@@ -1692,11 +1754,26 @@
     });
     document.getElementById('snapPhotoBtn').addEventListener('click', captureFromCamera);
 
+    document.getElementById('tableScaleSlider').addEventListener('input', (e) => {
+      const pct = Number(e.target.value) || 100;
+      widgetLayout.table.scale = pct / 100;
+      document.getElementById('tableScaleVal').textContent = `${pct}%`;
+      applyWidgetPositionsToStage();
+    });
+
+    document.getElementById('champScaleSlider').addEventListener('input', (e) => {
+      const pct = Number(e.target.value) || 100;
+      widgetLayout.champ.scale = pct / 100;
+      document.getElementById('champScaleVal').textContent = `${pct}%`;
+      applyWidgetPositionsToStage();
+    });
+
     document.getElementById('resetLayoutBtn').addEventListener('click', () => {
       widgetLayout.table = { ...DEFAULT_WIDGET_LAYOUT.table };
       widgetLayout.champ = { ...DEFAULT_WIDGET_LAYOUT.champ };
+      syncSliderControls();
       applyWidgetPositionsToStage();
-      showToast('Позиции сброшены в стандартные');
+      showToast('Размер и позиция сброшены');
     });
 
     document.getElementById('generatePosterBtn').addEventListener('click', generatePoster);
@@ -1715,6 +1792,7 @@
         lastGeneratedDataUrl = null;
         widgetLayout.table = { ...DEFAULT_WIDGET_LAYOUT.table };
         widgetLayout.champ = { ...DEFAULT_WIDGET_LAYOUT.champ };
+        syncSliderControls();
         document.getElementById('posterPreviewBox').classList.add('hidden');
         document.getElementById('photoStatus').textContent = 'Фон: стандартный тёмный градиент (16:9)';
         saveState();
@@ -1734,8 +1812,10 @@
     if (!stageW || !stageH) return;
 
     function clampAndPlace(el, pos) {
-      const elW = el.offsetWidth;
-      const elH = el.offsetHeight;
+      const scale = pos.scale || 1;
+      el.style.transform = `scale(${scale})`;
+      const elW = el.offsetWidth * scale;
+      const elH = el.offsetHeight * scale;
       const maxX = Math.max(0, stageW - elW);
       const maxY = Math.max(0, stageH - elH);
       let leftPx = pos.rx * stageW;
@@ -1784,10 +1864,11 @@
       const dx = e.clientX - startClientX;
       const dy = e.clientY - startClientY;
 
+      const scale = widgetLayout[key].scale || 1;
       const stageW = stage.clientWidth;
       const stageH = stage.clientHeight;
-      const maxX = Math.max(0, stageW - el.offsetWidth);
-      const maxY = Math.max(0, stageH - el.offsetHeight);
+      const maxX = Math.max(0, stageW - el.offsetWidth * scale);
+      const maxY = Math.max(0, stageH - el.offsetHeight * scale);
 
       const nextLeft = Math.max(0, Math.min(maxX, startLeftPx + dx));
       const nextTop = Math.max(0, Math.min(maxY, startTopPx + dy));
@@ -1867,6 +1948,7 @@
     `;
 
     const champEl = document.getElementById('draggableChamp');
+    const champScaleBox = document.getElementById('champScaleBox');
     const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
     if (anyFinished && rows.length > 0 && state.activeStandingsTab === 'overall') {
       champEl.innerHTML = `
@@ -1874,10 +1956,13 @@
         <div class="stage-champ-name">${rows[0].name.toUpperCase()}</div>
       `;
       champEl.classList.remove('hidden');
+      if (champScaleBox) champScaleBox.classList.remove('hidden');
     } else {
       champEl.classList.add('hidden');
+      if (champScaleBox) champScaleBox.classList.add('hidden');
     }
 
+    syncSliderControls();
     requestAnimationFrame(applyWidgetPositionsToStage);
   }
 
@@ -2070,7 +2155,7 @@
       document.getElementById('photoStatus').textContent = '✅ Горизонтальный кадр 16:9 сохранён на фон';
       closeCameraOverlay();
       renderPosterStage();
-      showToast('Кадр сохранён — перетащите таблицу при необходимости');
+      showToast('Кадр сохранён — настройте размер и положение');
     };
     img.src = dataUrl;
   }
@@ -2573,22 +2658,24 @@
     const visibleRows = rows.slice(0, 6);
     const rowH = 38;
     const headerBlockH = 74;
-    const cardH = headerBlockH + visibleRows.length * rowH;
-    const cardW = 830;
+    const baseCardW = 830;
+    const baseCardH = headerBlockH + visibleRows.length * rowH;
+    const tScale = widgetLayout.table.scale || 1;
+    const cardW = Math.round(baseCardW * tScale);
+    const cardH = Math.round(baseCardH * tScale);
 
-    const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
-    const showChamp = anyFinished && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
-    const boxW = 360;
-    const boxH = 112;
+    const cardX = Math.max(12, Math.min(W - cardW - 12, Math.round(widgetLayout.table.rx * W)));
+    const cardY = Math.max(12, Math.min(H - cardH - 12, Math.round(widgetLayout.table.ry * H)));
 
-    const cardX = Math.max(16, Math.min(W - cardW - 16, Math.round(widgetLayout.table.rx * W)));
-    const cardY = Math.max(16, Math.min(H - cardH - 16, Math.round(widgetLayout.table.ry * H)));
+    ctx.save();
+    ctx.translate(cardX, cardY);
+    ctx.scale(tScale, tScale);
 
-    roundRect(ctx, cardX, cardY, cardW, cardH, 18);
+    roundRect(ctx, 0, 0, baseCardW, baseCardH, 18);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 / tScale;
     ctx.stroke();
 
     const titleStr = state.activeStandingsTab === 'overall'
@@ -2599,23 +2686,23 @@
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 21px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(titleStr, cardX + 20, cardY + 30);
+    ctx.fillText(titleStr, 20, 30);
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '15px sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(`${sysStr} • ${state.date || new Date().toLocaleDateString('ru-RU')}`, cardX + cardW - 20, cardY + 29);
+    ctx.fillText(`${sysStr} • ${state.date || new Date().toLocaleDateString('ru-RU')}`, baseCardW - 20, 29);
 
-    const tableTop = cardY + 58;
+    const tableTop = 58;
     const cols = {
-      rank: cardX + 32,
-      team: cardX + 64,
-      played: cardX + cardW - 265,
-      wins: cardX + cardW - 220,
-      draws: cardX + cardW - 175,
-      losses: cardX + cardW - 130,
-      goals: cardX + cardW - 76,
-      pts: cardX + cardW - 24
+      rank: 32,
+      team: 64,
+      played: baseCardW - 265,
+      wins: baseCardW - 220,
+      draws: baseCardW - 175,
+      losses: baseCardW - 130,
+      goals: baseCardW - 76,
+      pts: baseCardW - 24
     };
 
     ctx.fillStyle = '#94a3b8';
@@ -2637,7 +2724,7 @@
 
       if (idx === 0) {
         ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
-        ctx.fillRect(cardX + 12, y - 18, cardW - 24, rowH - 4);
+        ctx.fillRect(12, y - 18, baseCardW - 24, rowH - 4);
       }
 
       const medals = ['🥇', '🥈', '🥉'];
@@ -2668,28 +2755,45 @@
       ctx.fillText(`${r.pts}`, cols.pts, y + 5);
     });
 
-    if (showChamp) {
-      const boxX = Math.max(16, Math.min(W - boxW - 16, Math.round(widgetLayout.champ.rx * W)));
-      const boxY = Math.max(16, Math.min(H - boxH - 16, Math.round(widgetLayout.champ.ry * H)));
+    ctx.restore();
 
-      roundRect(ctx, boxX, boxY, boxW, boxH, 18);
+    const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
+    const showChamp = anyFinished && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
+
+    if (showChamp) {
+      const cScale = widgetLayout.champ.scale || 1;
+      const baseBoxW = 360;
+      const baseBoxH = 112;
+      const boxW = Math.round(baseBoxW * cScale);
+      const boxH = Math.round(baseBoxH * cScale);
+
+      const boxX = Math.max(12, Math.min(W - boxW - 12, Math.round(widgetLayout.champ.rx * W)));
+      const boxY = Math.max(12, Math.min(H - boxH - 12, Math.round(widgetLayout.champ.ry * H)));
+
+      ctx.save();
+      ctx.translate(boxX, boxY);
+      ctx.scale(cScale, cScale);
+
+      roundRect(ctx, 0, 0, baseBoxW, baseBoxH, 18);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
       ctx.strokeStyle = '#eab308';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.5 / cScale;
       ctx.stroke();
 
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 16px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🏆 ЧЕМПИОН', boxX + boxW / 2, boxY + 38);
+      ctx.fillText('🏆 ЧЕМПИОН', baseBoxW / 2, 38);
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 22px sans-serif';
       const champName = visibleRows[0].name.length > 18
         ? visibleRows[0].name.slice(0, 17) + '…'
         : visibleRows[0].name.toUpperCase();
-      ctx.fillText(champName, boxX + boxW / 2, boxY + 76);
+      ctx.fillText(champName, baseBoxW / 2, 76);
+
+      ctx.restore();
     }
 
     lastGeneratedDataUrl = canvas.toDataURL('image/png');
