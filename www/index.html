@@ -538,6 +538,8 @@
 
     .poster-preview-box img {
       width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
       border-radius: 12px;
       border: 1px solid var(--border);
       display: block;
@@ -584,12 +586,13 @@
       padding: 12px;
     }
 
+    /* Горизонтальная рамка 16:9 под строй команд */
     .frame-box {
       position: relative;
       width: 100%;
-      max-width: 420px;
-      aspect-ratio: 4 / 5;
-      border-radius: 18px;
+      max-width: 640px;
+      aspect-ratio: 16 / 9;
+      border-radius: 16px;
       overflow: hidden;
       border: 2px solid rgba(255, 255, 255, 0.35);
       background: #000;
@@ -607,43 +610,46 @@
       inset: 0;
       pointer-events: none;
       display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: flex-end;
       gap: 8px;
-      padding: 12px;
+      padding: 8px 10px;
     }
 
     .live-hint {
       position: absolute;
-      top: 12px;
+      top: 8px;
       left: 50%;
       transform: translateX(-50%);
       background: rgba(15, 23, 42, 0.72);
       color: #f8fafc;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
-      padding: 5px 10px;
+      padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.18);
       white-space: nowrap;
     }
 
     .live-sheet {
-      background: rgba(15, 23, 42, 0.62);
+      background: rgba(15, 23, 42, 0.68);
       backdrop-filter: blur(6px);
       -webkit-backdrop-filter: blur(6px);
       border: 1px solid rgba(255, 255, 255, 0.25);
-      border-radius: 14px;
-      padding: 9px 11px;
+      border-radius: 12px;
+      padding: 6px 8px;
       color: #fff;
+      max-width: 68%;
+      flex: 1;
     }
 
     .live-sheet-title {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
-      text-align: center;
-      letter-spacing: 0.4px;
-      margin-bottom: 5px;
+      text-align: left;
+      letter-spacing: 0.3px;
+      margin-bottom: 3px;
       color: #f8fafc;
     }
 
@@ -651,8 +657,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 11px;
-      padding: 3px 6px;
+      gap: 6px;
+      font-size: 10px;
+      padding: 2px 4px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
 
@@ -662,19 +669,19 @@
 
     .live-row.top-one {
       background: rgba(34, 197, 94, 0.25);
-      border-radius: 6px;
+      border-radius: 5px;
       font-weight: 700;
     }
 
     .live-champ {
-      align-self: center;
-      background: rgba(15, 23, 42, 0.78);
+      background: rgba(15, 23, 42, 0.82);
       border: 1px solid rgba(234, 179, 8, 0.75);
       color: #fde047;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
-      padding: 5px 12px;
-      border-radius: 10px;
+      padding: 5px 9px;
+      border-radius: 9px;
+      white-space: nowrap;
     }
 
     .camera-bottom-bar {
@@ -895,17 +902,17 @@
     </p>
 
     <div class="card">
-      <span class="label">📸 Итоговая афиша (картинка для чата)</span>
+      <span class="label">📸 Итоговая афиша 16:9 (картинка для чата)</span>
       <div style="display:flex; flex-direction:column; gap:8px;">
-        <button type="button" class="btn-primary" id="openCameraBtn">📷 Сфотографировать с примеркой</button>
+        <button type="button" class="btn-primary" id="openCameraBtn">📷 Сфотографировать ряд команд (16:9)</button>
         <label class="btn-secondary" for="photoInput" style="cursor:pointer;">
           🖼️ Выбрать готовое фото из галереи
         </label>
         <input type="file" id="photoInput" accept="image/*" class="hidden" />
         <div id="photoStatus" style="font-size:12px; color:var(--muted); text-align:center;">
-          Фон: стандартный тёмный градиент
+          Фон: стандартный тёмный градиент (16:9)
         </div>
-        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Обновить картинку итогов</button>
+        <button type="button" class="btn-blue" id="generatePosterBtn">🎨 Обновить картинку итогов (16:9)</button>
       </div>
 
       <div id="posterPreviewBox" class="poster-preview-box hidden">
@@ -924,7 +931,7 @@
 <div id="cameraModal" class="camera-modal hidden">
   <div class="camera-top-bar">
     <button type="button" class="cam-icon-btn" id="closeCameraBtn">✕ Закрыть</button>
-    <span style="font-size:13px; font-weight:700;">Примерка афиши (4:5)</span>
+    <span style="font-size:13px; font-weight:700;">Примерка строя команд (16:9)</span>
     <button type="button" class="cam-icon-btn" id="switchCameraBtn">🔄 Камера</button>
   </div>
 
@@ -932,7 +939,7 @@
     <div class="frame-box">
       <video id="cameraVideo" autoplay playsinline muted></video>
       <div class="live-overlay">
-        <div class="live-hint">Ставьте команду выше, афиша внизу</div>
+        <div class="live-hint">Выстраивайте команду в ряд, афиша внизу</div>
         <div class="live-sheet" id="liveOverlaySheet"></div>
         <div class="live-champ" id="liveOverlayChamp"></div>
       </div>
@@ -1045,7 +1052,6 @@
       const lfoGain = ctx.createGain();
       const mainGain = ctx.createGain();
 
-      // Судейский свисток: высокий тон с трелью ~38 Гц
       osc.type = 'sine';
       osc.frequency.setValueAtTime(2820, now);
       osc.frequency.exponentialRampToValueAtTime(2680, now + durationSec);
@@ -1077,7 +1083,6 @@
     if (pattern === 'start') {
       playSingleWhistle(0, 0.55);
     } else if (pattern === 'end') {
-      // Двойной финальный свисток
       playSingleWhistle(0, 0.42);
       playSingleWhistle(0.56, 0.72);
     } else {
@@ -1335,7 +1340,6 @@
       btn.addEventListener('click', () => switchMainView(btn.dataset.view));
     });
 
-    // События таймера и свистка
     document.querySelectorAll('#presetMinutesRow .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         setTimerDuration(Number(btn.dataset.min), 0);
@@ -1367,7 +1371,6 @@
       showToast('📣 Тест свистка отправлен');
     });
 
-    // Сохранение правок команд по ходу турнира
     document.getElementById('saveLiveTeamsBtn').addEventListener('click', saveLiveTeamEdits);
 
     document.getElementById('photoInput').addEventListener('change', (e) => {
@@ -1406,7 +1409,7 @@
         uploadedBgImage = null;
         lastGeneratedDataUrl = null;
         document.getElementById('posterPreviewBox').classList.add('hidden');
-        document.getElementById('photoStatus').textContent = 'Фон: стандартный тёмный градиент';
+        document.getElementById('photoStatus').textContent = 'Фон: стандартный тёмный градиент (16:9)';
         saveState();
         showSetupUI();
       }
@@ -1500,8 +1503,8 @@
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 1600 }
+          width: { ideal: 1600 },
+          height: { ideal: 900 }
         },
         audio: false
       });
@@ -1525,6 +1528,24 @@
     document.getElementById('cameraModal').classList.add('hidden');
   }
 
+  function drawCoverImage(ctx, img, targetW, targetH) {
+    const imgRatio = img.width / img.height;
+    const targetRatio = targetW / targetH;
+    let drawW, drawH, offsetX, offsetY;
+    if (imgRatio > targetRatio) {
+      drawH = targetH;
+      drawW = targetH * imgRatio;
+      offsetX = -(drawW - targetW) / 2;
+      offsetY = 0;
+    } else {
+      drawW = targetW;
+      drawH = targetW / imgRatio;
+      offsetX = 0;
+      offsetY = -(drawH - targetH) / 2;
+    }
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+  }
+
   function captureFromCamera() {
     const video = document.getElementById('cameraVideo');
     if (!video || !video.videoWidth || !video.videoHeight) {
@@ -1532,36 +1553,18 @@
       return;
     }
 
-    const targetW = 1080;
-    const targetH = 1350;
-    const targetRatio = targetW / targetH;
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const videoRatio = vw / vh;
-
-    let sx, sy, sw, sh;
-    if (videoRatio > targetRatio) {
-      sh = vh;
-      sw = vh * targetRatio;
-      sx = (vw - sw) / 2;
-      sy = 0;
-    } else {
-      sw = vw;
-      sh = vw / targetRatio;
-      sx = 0;
-      sy = (vh - sh) / 2;
-    }
-
+    const targetW = 1280;
+    const targetH = 720;
     const snapCanvas = document.createElement('canvas');
     snapCanvas.width = targetW;
     snapCanvas.height = targetH;
     const sctx = snapCanvas.getContext('2d');
-    sctx.drawImage(video, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    drawCoverImage(sctx, video, targetW, targetH);
 
     const img = new Image();
     img.onload = () => {
       uploadedBgImage = img;
-      document.getElementById('photoStatus').textContent = '✅ Снимок с примеркой сохранён на фон';
+      document.getElementById('photoStatus').textContent = '✅ Горизонтальный кадр 16:9 сохранён на фон';
       closeCameraOverlay();
       generatePoster();
     };
@@ -1984,30 +1987,22 @@
     ctx.closePath();
   }
 
+  // Горизонтальная афиша 16:9 (1280 x 720) — оставляет верхнюю и среднюю часть кадра для стоящих в ряд игроков
   function generatePoster() {
     const rows = calculateTable(state.activeStandingsTab);
     const canvas = document.createElement('canvas');
-    const W = 1080;
-    const H = 1350;
+    const W = 1280;
+    const H = 720;
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
     if (uploadedBgImage) {
-      const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
-      const canvasRatio = W / H;
-      let drawW, drawH, offsetX, offsetY;
-      if (imgRatio > canvasRatio) {
-        drawH = H; drawW = H * imgRatio; offsetX = -(drawW - W) / 2; offsetY = 0;
-      } else {
-        drawW = W; drawH = W / imgRatio; offsetX = 0; offsetY = -(drawH - H) / 2;
-      }
-      ctx.drawImage(uploadedBgImage, offsetX, offsetY, drawW, drawH);
-
+      drawCoverImage(ctx, uploadedBgImage, W, H);
       const overlay = ctx.createLinearGradient(0, 0, 0, H);
-      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.20)');
-      overlay.addColorStop(0.5, 'rgba(15, 23, 42, 0.25)');
-      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
+      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.14)');
+      overlay.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
+      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.78)');
       ctx.fillStyle = overlay;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -2020,89 +2015,78 @@
     }
 
     const sportText = state.sport === 'hockey' ? '🏒 МИНИ-ТУРНИР • ХОККЕЙ' : '⚽ МИНИ-ТУРНИР • ФУТБОЛ';
-    ctx.font = 'bold 26px sans-serif';
-    const badgeW = ctx.measureText(sportText).width + 58;
-    roundRect(ctx, (W - badgeW) / 2, 36, badgeW, 50, 25);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.font = 'bold 20px sans-serif';
+    const badgeW = ctx.measureText(sportText).width + 44;
+    roundRect(ctx, 32, 22, badgeW, 38, 19);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.fillText(sportText, W / 2, 70);
+    ctx.textAlign = 'left';
+    ctx.fillText(sportText, 54, 48);
 
     const visibleRows = rows.slice(0, 6);
-    const cardX = 52;
-    const cardW = W - 104;
-    const rowH = visibleRows.length <= 4 ? 76 : 64;
-    const headerBlockH = 145;
+    const rowH = 38;
+    const headerBlockH = 74;
     const cardH = headerBlockH + visibleRows.length * rowH;
     const anyPlayed = state.matches.some(m => m.played);
     const showChamp = anyPlayed && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
-    const champReserve = showChamp ? 82 : 0;
-    const cardY = Math.min(760, H - 68 - champReserve - cardH);
+
+    const cardX = 32;
+    const cardW = showChamp ? 830 : W - 64;
+    const cardY = H - 24 - cardH;
 
     ctx.save();
-    roundRect(ctx, cardX, cardY, cardW, cardH, 26);
+    roundRect(ctx, cardX, cardY, cardW, cardH, 18);
     ctx.clip();
 
     if (uploadedBgImage) {
-      ctx.filter = 'blur(16px)';
-      const imgRatio = uploadedBgImage.width / uploadedBgImage.height;
-      const canvasRatio = W / H;
-      let drawW, drawH, offsetX, offsetY;
-      if (imgRatio > canvasRatio) {
-        drawH = H; drawW = H * imgRatio; offsetX = -(drawW - W) / 2; offsetY = 0;
-      } else {
-        drawW = W; drawH = W / imgRatio; offsetX = 0; offsetY = -(drawH - H) / 2;
-      }
-      ctx.drawImage(uploadedBgImage, offsetX, offsetY, drawW, drawH);
+      ctx.filter = 'blur(12px)';
+      drawCoverImage(ctx, uploadedBgImage, W, H);
       ctx.filter = 'none';
     }
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fillRect(cardX, cardY, cardW, cardH);
     ctx.restore();
 
-    roundRect(ctx, cardX, cardY, cardW, cardH, 26);
+    roundRect(ctx, cardX, cardY, cardW, cardH, 18);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     const titleStr = state.activeStandingsTab === 'overall'
       ? `ИТОГИ ТУРНИРА • ${state.rounds} КР.`
       : `ИТОГИ • КРУГ ${state.activeStandingsTab}`;
+    const sysStr = state.scoring === 'hockey' ? '2–1–0' : '3–1–0';
+
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(titleStr, W / 2, cardY + 48);
+    ctx.font = 'bold 21px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(titleStr, cardX + 20, cardY + 30);
 
-    const sysStr = state.scoring === 'hockey'
-      ? 'Хоккейный счёт (2–1–0)'
-      : 'Футбольный счёт (3–1–0)';
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '21px sans-serif';
-    ctx.fillText(`${sysStr} • ${state.date || new Date().toLocaleDateString('ru-RU')}`, W / 2, cardY + 80);
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${sysStr} • ${state.date || new Date().toLocaleDateString('ru-RU')}`, cardX + cardW - 20, cardY + 29);
 
-    const tableTop = cardY + 118;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.fillRect(cardX + 18, tableTop - 24, cardW - 36, 36);
-
+    const tableTop = cardY + 58;
     const cols = {
-      rank: cardX + 54,
-      team: cardX + 108,
-      played: cardX + 525,
-      wins: cardX + 595,
-      draws: cardX + 665,
-      losses: cardX + 735,
-      goals: cardX + 825,
-      pts: cardX + 918
+      rank: cardX + 32,
+      team: cardX + 64,
+      played: cardX + cardW - 265,
+      wins: cardX + cardW - 220,
+      draws: cardX + cardW - 175,
+      losses: cardX + cardW - 130,
+      goals: cardX + cardW - 76,
+      pts: cardX + cardW - 24
     };
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 20px sans-serif';
+    ctx.font = 'bold 14px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('#', cols.rank, tableTop);
     ctx.textAlign = 'left';
@@ -2112,86 +2096,76 @@
     ctx.fillText('В', cols.wins, tableTop);
     ctx.fillText('Н', cols.draws, tableTop);
     ctx.fillText('П', cols.losses, tableTop);
-    ctx.fillText(state.sport === 'hockey' ? 'Шайбы' : 'Мячи', cols.goals, tableTop);
+    ctx.fillText(state.sport === 'hockey' ? 'Ш' : 'Г', cols.goals, tableTop);
     ctx.fillText('О', cols.pts, tableTop);
 
     visibleRows.forEach((r, idx) => {
-      const y = tableTop + 34 + idx * rowH;
+      const y = tableTop + 26 + idx * rowH;
 
       if (idx === 0) {
         ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
-        ctx.fillRect(cardX + 18, y - 26, cardW - 36, rowH - 8);
+        ctx.fillRect(cardX + 12, y - 18, cardW - 24, rowH - 4);
       }
 
       const medals = ['🥇', '🥈', '🥉'];
-      ctx.font = 'bold 24px sans-serif';
+      ctx.font = 'bold 16px sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
-      ctx.fillText(medals[idx] || `${idx + 1}`, cols.rank, y + 6);
+      ctx.fillText(medals[idx] || `${idx + 1}`, cols.rank, y + 4);
 
       ctx.textAlign = 'left';
-      ctx.font = 'bold 24px sans-serif';
+      ctx.font = 'bold 16px sans-serif';
       ctx.fillStyle = '#ffffff';
-      const displayName = r.name.length > 17 ? r.name.slice(0, 16) + '…' : r.name;
-      ctx.fillText(displayName.toUpperCase(), cols.team, r.captain ? y - 2 : y + 7);
-
-      if (r.captain) {
-        ctx.font = '18px sans-serif';
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillText(`(кап. ${r.captain})`, cols.team, y + 20);
-      }
+      const capSuffix = r.captain ? ` (к. ${r.captain})` : '';
+      const fullLabel = `${r.name}${capSuffix}`;
+      const displayLabel = fullLabel.length > 34 ? fullLabel.slice(0, 33) + '…' : fullLabel;
+      ctx.fillText(displayLabel, cols.team, y + 4);
 
       ctx.textAlign = 'center';
-      ctx.font = '22px sans-serif';
+      ctx.font = '15px sans-serif';
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillText(`${r.played}`, cols.played, y + 6);
-      ctx.fillText(`${r.wins}`, cols.wins, y + 6);
-      ctx.fillText(`${r.draws}`, cols.draws, y + 6);
-      ctx.fillText(`${r.losses}`, cols.losses, y + 6);
-      ctx.fillText(`${r.gf}:${r.ga}`, cols.goals, y + 6);
+      ctx.fillText(`${r.played}`, cols.played, y + 4);
+      ctx.fillText(`${r.wins}`, cols.wins, y + 4);
+      ctx.fillText(`${r.draws}`, cols.draws, y + 4);
+      ctx.fillText(`${r.losses}`, cols.losses, y + 4);
+      ctx.fillText(`${r.gf}:${r.ga}`, cols.goals, y + 4);
 
-      ctx.font = 'bold 27px sans-serif';
+      ctx.font = 'bold 18px sans-serif';
       ctx.fillStyle = idx === 0 ? '#fde047' : '#4ade80';
-      ctx.fillText(`${r.pts}`, cols.pts, y + 7);
-
-      if (idx < visibleRows.length - 1) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cardX + 28, y + rowH - 34);
-        ctx.lineTo(cardX + cardW - 28, y + rowH - 34);
-        ctx.stroke();
-      }
+      ctx.fillText(`${r.pts}`, cols.pts, y + 5);
     });
 
     if (showChamp) {
-      const champText = `🏆 ЧЕМПИОН: ${visibleRows[0].name.toUpperCase()}`;
-      ctx.font = 'bold 27px sans-serif';
-      const cw = Math.min(W - 104, ctx.measureText(champText).width + 72);
-      const cy = cardY + cardH + 16;
+      const boxX = cardX + cardW + 18;
+      const boxW = W - boxX - 32;
+      const boxH = 112;
+      const boxY = H - 24 - boxH;
 
-      roundRect(ctx, (W - cw) / 2, cy, cw, 56, 16);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      roundRect(ctx, boxX, boxY, boxW, boxH, 18);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       ctx.fill();
       ctx.strokeStyle = '#eab308';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
 
       ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 16px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(champText, W / 2, cy + 37);
-    }
+      ctx.fillText('🏆 ЧЕМПИОН', boxX + boxW / 2, boxY + 38);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.font = '20px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Сортировка: Очки → Разница → Забитые → Личные встречи → Победы', W / 2, H - 26);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      const champName = visibleRows[0].name.length > 18
+        ? visibleRows[0].name.slice(0, 17) + '…'
+        : visibleRows[0].name.toUpperCase();
+      ctx.fillText(champName, boxX + boxW / 2, boxY + 76);
+    }
 
     lastGeneratedDataUrl = canvas.toDataURL('image/png');
     const previewImg = document.getElementById('posterImg');
     previewImg.src = lastGeneratedDataUrl;
     document.getElementById('posterPreviewBox').classList.remove('hidden');
-    showToast('Картинка сформирована!');
+    showToast('Горизонтальная афиша 16:9 готова!');
   }
 
   async function shareOrDownloadPoster() {
