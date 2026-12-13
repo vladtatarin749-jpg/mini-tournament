@@ -328,6 +328,8 @@
       border-radius: var(--radius);
       padding: 12px;
       margin-bottom: 10px;
+      user-select: none;
+      touch-action: manipulation;
     }
 
     .match-card.played {
@@ -824,7 +826,10 @@
 
   <section id="matchesScreen" class="hidden">
     <div class="tabs" id="roundTabs"></div>
-    <div id="roundProgress" style="font-size:13px; color:var(--muted); margin-bottom:10px;"></div>
+    <div id="roundProgress" style="font-size:13px; color:var(--muted); margin-bottom:6px;"></div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+      💡 Двойной тап по карточке игры — старт/пауза таймера
+    </div>
     <div id="matchesList"></div>
   </section>
 
@@ -866,7 +871,7 @@
       <span class="label">🔊 Свисток судьи и Bluetooth-колонка</span>
       <div class="toggle-row">
         <div>
-          <div style="font-size:14px; font-weight:700;">Свисток на старт и финиш тайма</div>
+          <div style="font-size:14px; font-weight:700;">Свисток на старт (1) и конец матча (3)</div>
           <div style="font-size:12px; color:var(--muted);">Звук пойдёт на подключённую колонку/наушники</div>
         </div>
         <button type="button" class="pill-btn active" id="whistleToggleBtn" style="flex:0 0 auto; min-width:92px;">ВКЛ</button>
@@ -988,6 +993,7 @@
   let timerInterval = null;
   let whistleEnabled = true;
   let audioCtx = null;
+  let activeMatchLabel = '';
 
   function dismissSplash() {
     const splash = document.getElementById('splashScreen');
@@ -1081,10 +1087,13 @@
   function playRefereeWhistle(pattern = 'start') {
     if (!whistleEnabled) return;
     if (pattern === 'start') {
+      // Начало матча — один свисток
       playSingleWhistle(0, 0.55);
     } else if (pattern === 'end') {
-      playSingleWhistle(0, 0.42);
-      playSingleWhistle(0.56, 0.72);
+      // Окончание матча — три свистка
+      playSingleWhistle(0, 0.36);
+      playSingleWhistle(0.48, 0.36);
+      playSingleWhistle(0.96, 0.52);
     } else {
       playSingleWhistle(0, 0.5);
     }
@@ -1120,14 +1129,15 @@
     }
 
     if (statusEl) {
+      const prefix = activeMatchLabel ? `${activeMatchLabel} • ` : '';
       if (timerRunning) {
-        statusEl.textContent = '⏱️ Тайм идёт...';
+        statusEl.textContent = `⏱️ ${prefix}Тайм идёт...`;
       } else if (timerRemainingSec === 0) {
-        statusEl.textContent = '🏁 Время тайма вышло!';
+        statusEl.textContent = `🏁 ${prefix}Матч окончен (3 свистка)`;
       } else if (timerRemainingSec < timerDurationSec) {
-        statusEl.textContent = '⏸ На паузе';
+        statusEl.textContent = `⏸ ${prefix}На паузе`;
       } else {
-        statusEl.textContent = `Длительность тайма: ${formatMMSS(timerDurationSec)} • Готов к запуску`;
+        statusEl.textContent = `${prefix}Длительность матча: ${formatMMSS(timerDurationSec)} • Готов к запуску`;
       }
     }
 
@@ -1144,18 +1154,17 @@
     timerRunning = false;
   }
 
-  function toggleTimerStartPause() {
+  function startTimerWithLabel(label = '') {
     ensureAudioContext();
+    if (label) {
+      activeMatchLabel = label;
+    }
     if (timerRunning) {
-      stopTimerInterval();
-      updateTimerUI();
       return;
     }
-
     if (timerRemainingSec <= 0) {
       timerRemainingSec = timerDurationSec;
     }
-
     timerRunning = true;
     updateTimerUI();
     playRefereeWhistle('start');
@@ -1173,10 +1182,38 @@
           stopTimerInterval();
           updateTimerUI();
           playRefereeWhistle('end');
-          showToast('🏁 Конец тайма! Свисток судьи');
+          showToast('🏁 Конец матча! Три свистка судьи');
         }
       }
     }, 250);
+  }
+
+  function toggleTimerStartPause() {
+    ensureAudioContext();
+    if (timerRunning) {
+      stopTimerInterval();
+      updateTimerUI();
+      showToast('⏸ Таймер на паузе');
+      return;
+    }
+    startTimerWithLabel(activeMatchLabel);
+    showToast(`⏱️ Таймер запущен (${formatMMSS(timerRemainingSec)})`);
+  }
+
+  function toggleMatchDoubleTapTimer(matchTitle) {
+    ensureAudioContext();
+    activeMatchLabel = matchTitle;
+    if (timerRunning) {
+      stopTimerInterval();
+      updateTimerUI();
+      showToast(`⏸ Пауза: ${matchTitle} (${formatMMSS(timerRemainingSec)})`);
+    } else {
+      if (timerRemainingSec <= 0) {
+        timerRemainingSec = timerDurationSec;
+      }
+      startTimerWithLabel(matchTitle);
+      showToast(`⏱️ Старт: ${matchTitle} (${formatMMSS(timerRemainingSec)})`);
+    }
   }
 
   function resetTimer() {
@@ -1488,7 +1525,7 @@
 
   async function openCameraOverlay() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast('Камера недоступна, выберите фото из галереи');
+      showToast('Камера недоступна — выберите фото из галереи');
       document.getElementById('photoInput').click();
       return;
     }
@@ -1510,8 +1547,11 @@
       });
       const video = document.getElementById('cameraVideo');
       video.srcObject = cameraStream;
+      if (typeof video.play === 'function') {
+        video.play().catch(() => {});
+      }
     } catch (err) {
-      showToast('Не удалось открыть камеру — проверьте разрешение');
+      showToast('Не удалось открыть камеру — выберите фото из галереи');
       closeCameraOverlay();
     }
   }
@@ -1529,7 +1569,11 @@
   }
 
   function drawCoverImage(ctx, img, targetW, targetH) {
-    const imgRatio = img.width / img.height;
+    const imgW = img.videoWidth || img.naturalWidth || img.width;
+    const imgH = img.videoHeight || img.naturalHeight || img.height;
+    if (!imgW || !imgH) return false;
+
+    const imgRatio = imgW / imgH;
     const targetRatio = targetW / targetH;
     let drawW, drawH, offsetX, offsetY;
     if (imgRatio > targetRatio) {
@@ -1544,11 +1588,33 @@
       offsetY = -(drawH - targetH) / 2;
     }
     ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+    return true;
+  }
+
+  function isCanvasMostlyBlack(canvas) {
+    try {
+      const checkW = 64;
+      const checkH = 36;
+      const tmp = document.createElement('canvas');
+      tmp.width = checkW;
+      tmp.height = checkH;
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(canvas, 0, 0, checkW, checkH);
+      const data = tctx.getImageData(0, 0, checkW, checkH).data;
+      let sum = 0;
+      const pixels = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+      }
+      return (sum / pixels) < 3;
+    } catch (e) {
+      return false;
+    }
   }
 
   function captureFromCamera() {
     const video = document.getElementById('cameraVideo');
-    if (!video || !video.videoWidth || !video.videoHeight) {
+    if (!video || !video.videoWidth || !video.videoHeight || video.readyState < 2) {
       showToast('Кадр ещё не готов, попробуйте ещё раз');
       return;
     }
@@ -1559,7 +1625,14 @@
     snapCanvas.width = targetW;
     snapCanvas.height = targetH;
     const sctx = snapCanvas.getContext('2d');
-    drawCoverImage(sctx, video, targetW, targetH);
+    const drawn = drawCoverImage(sctx, video, targetW, targetH);
+
+    if (!drawn || isCanvasMostlyBlack(snapCanvas)) {
+      showToast('Камера в WebView не отдала кадр — выберите фото из галереи');
+      closeCameraOverlay();
+      document.getElementById('photoInput').click();
+      return;
+    }
 
     const img = new Image();
     img.onload = () => {
@@ -1689,6 +1762,31 @@
     switchMainView('matches');
   }
 
+  function attachDoubleTapHandler(cardEl, matchTitle) {
+    let lastTapTime = 0;
+
+    cardEl.addEventListener('touchend', (e) => {
+      if (e.target.closest('.mini-btn') || e.target.closest('.reset-match-btn')) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTapTime <= 320) {
+        e.preventDefault();
+        lastTapTime = 0;
+        toggleMatchDoubleTapTimer(matchTitle);
+      } else {
+        lastTapTime = now;
+      }
+    }, { passive: false });
+
+    cardEl.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.mini-btn') || e.target.closest('.reset-match-btn')) {
+        return;
+      }
+      toggleMatchDoubleTapTimer(matchTitle);
+    });
+  }
+
   function renderMatchesScreen() {
     const tabsEl = document.getElementById('roundTabs');
     tabsEl.innerHTML = '';
@@ -1755,8 +1853,11 @@
         </div>
       `;
 
+      attachDoubleTapHandler(card, `Игра #${idx + 1}: ${home.name} — ${away.name}`);
+
       card.querySelectorAll('.mini-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const side = btn.dataset.side;
           const delta = Number(btn.dataset.delta);
           if (side === 'home') {
@@ -1771,7 +1872,8 @@
       });
 
       card.querySelectorAll('.score-val').forEach(box => {
-        box.addEventListener('click', () => {
+        box.addEventListener('click', (e) => {
+          e.stopPropagation();
           if (!m.played) {
             m.played = true;
             saveState();
@@ -1782,7 +1884,8 @@
 
       const resetBtn = card.querySelector('.reset-match-btn');
       if (resetBtn) {
-        resetBtn.addEventListener('click', () => {
+        resetBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
           m.homeScore = 0;
           m.awayScore = 0;
           m.played = false;
@@ -1987,7 +2090,7 @@
     ctx.closePath();
   }
 
-  // Горизонтальная афиша 16:9 (1280 x 720) — оставляет верхнюю и среднюю часть кадра для стоящих в ряд игроков
+  // Горизонтальная афиша 16:9 (1280 x 720) — без ctx.filter, чтобы фото не пропадало в чёрный фон
   function generatePoster() {
     const rows = calculateTable(state.activeStandingsTab);
     const canvas = document.createElement('canvas');
@@ -2000,9 +2103,9 @@
     if (uploadedBgImage) {
       drawCoverImage(ctx, uploadedBgImage, W, H);
       const overlay = ctx.createLinearGradient(0, 0, 0, H);
-      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.14)');
-      overlay.addColorStop(0.55, 'rgba(15, 23, 42, 0.22)');
-      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.78)');
+      overlay.addColorStop(0, 'rgba(15, 23, 42, 0.10)');
+      overlay.addColorStop(0.58, 'rgba(15, 23, 42, 0.18)');
+      overlay.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
       ctx.fillStyle = overlay;
       ctx.fillRect(0, 0, W, H);
     } else {
@@ -2018,9 +2121,9 @@
     ctx.font = 'bold 20px sans-serif';
     const badgeW = ctx.measureText(sportText).width + 44;
     roundRect(ctx, 32, 22, badgeW, 38, 19);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -2039,21 +2142,9 @@
     const cardW = showChamp ? 830 : W - 64;
     const cardY = H - 24 - cardH;
 
-    ctx.save();
     roundRect(ctx, cardX, cardY, cardW, cardH, 18);
-    ctx.clip();
-
-    if (uploadedBgImage) {
-      ctx.filter = 'blur(12px)';
-      drawCoverImage(ctx, uploadedBgImage, W, H);
-      ctx.filter = 'none';
-    }
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.restore();
-
-    roundRect(ctx, cardX, cardY, cardW, cardH, 18);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+    ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.lineWidth = 1.5;
     ctx.stroke();
@@ -2142,7 +2233,7 @@
       const boxY = H - 24 - boxH;
 
       roundRect(ctx, boxX, boxY, boxW, boxH, 18);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.fill();
       ctx.strokeStyle = '#eab308';
       ctx.lineWidth = 2.5;
