@@ -332,7 +332,12 @@
       touch-action: manipulation;
     }
 
-    .match-card.played {
+    .match-card.live {
+      border-left: 4px solid var(--blue);
+      border-color: rgba(59, 130, 246, 0.55);
+    }
+
+    .match-card.finished {
       border-left: 4px solid var(--accent);
     }
 
@@ -343,6 +348,16 @@
       font-size: 12px;
       color: var(--muted);
       margin-bottom: 10px;
+    }
+
+    .status-live {
+      color: #60a5fa;
+      font-weight: 700;
+    }
+
+    .status-finished {
+      color: #4ade80;
+      font-weight: 700;
     }
 
     .match-body {
@@ -968,7 +983,7 @@
 <div class="toast" id="toast">Готово!</div>
 
 <script>
-  const STORAGE_KEY = 'mini_tournament_state_v3';
+  const STORAGE_KEY = 'mini_tournament_state_v4';
 
   let setupConfig = {
     sport: 'football',
@@ -993,7 +1008,31 @@
   let timerInterval = null;
   let whistleEnabled = true;
   let audioCtx = null;
+  let activeMatchId = null;
   let activeMatchLabel = '';
+
+  function normalizeMatchStatus(m) {
+    if (m.status === 'pending' || m.status === 'live' || m.status === 'finished') {
+      return m.status;
+    }
+    return m.played ? 'finished' : 'pending';
+  }
+
+  function isMatchCountedInTable(m) {
+    return normalizeMatchStatus(m) === 'finished';
+  }
+
+  function setMatchStatus(matchId, nextStatus) {
+    if (!state || matchId == null) return;
+    const match = state.matches.find(item => item.id === matchId);
+    if (!match) return;
+    match.status = nextStatus;
+    match.played = (nextStatus === 'finished');
+    saveState();
+    if (!document.getElementById('matchesScreen').classList.contains('hidden')) {
+      renderMatchesScreen();
+    }
+  }
 
   function dismissSplash() {
     const splash = document.getElementById('splashScreen');
@@ -1087,7 +1126,6 @@
   function playRefereeWhistle(pattern = 'start') {
     if (!whistleEnabled) return;
     if (pattern === 'start') {
-      // Начало матча — один свисток
       playSingleWhistle(0, 0.55);
     } else if (pattern === 'end') {
       // Окончание матча — три свистка
@@ -1131,9 +1169,9 @@
     if (statusEl) {
       const prefix = activeMatchLabel ? `${activeMatchLabel} • ` : '';
       if (timerRunning) {
-        statusEl.textContent = `⏱️ ${prefix}Тайм идёт...`;
+        statusEl.textContent = `⏱️ ${prefix}Идёт игра...`;
       } else if (timerRemainingSec === 0) {
-        statusEl.textContent = `🏁 ${prefix}Матч окончен (3 свистка)`;
+        statusEl.textContent = `🏁 ${prefix}Матч окончен (Сыгран • 3 свистка)`;
       } else if (timerRemainingSec < timerDurationSec) {
         statusEl.textContent = `⏸ ${prefix}На паузе`;
       } else {
@@ -1154,8 +1192,11 @@
     timerRunning = false;
   }
 
-  function startTimerWithLabel(label = '') {
+  function startTimerForMatch(matchId = null, label = '') {
     ensureAudioContext();
+    if (matchId != null) {
+      activeMatchId = matchId;
+    }
     if (label) {
       activeMatchLabel = label;
     }
@@ -1166,6 +1207,9 @@
       timerRemainingSec = timerDurationSec;
     }
     timerRunning = true;
+    if (activeMatchId != null) {
+      setMatchStatus(activeMatchId, 'live');
+    }
     updateTimerUI();
     playRefereeWhistle('start');
 
@@ -1179,10 +1223,14 @@
         updateTimerUI();
 
         if (timerRemainingSec <= 0) {
+          const finishedId = activeMatchId;
           stopTimerInterval();
+          if (finishedId != null) {
+            setMatchStatus(finishedId, 'finished');
+          }
           updateTimerUI();
           playRefereeWhistle('end');
-          showToast('🏁 Конец матча! Три свистка судьи');
+          showToast('🏁 Матч окончен! Статус: Сыгран');
         }
       }
     }, 250);
@@ -1196,23 +1244,29 @@
       showToast('⏸ Таймер на паузе');
       return;
     }
-    startTimerWithLabel(activeMatchLabel);
-    showToast(`⏱️ Таймер запущен (${formatMMSS(timerRemainingSec)})`);
+    startTimerForMatch(activeMatchId, activeMatchLabel);
+    showToast(`⏱️ Идёт игра (${formatMMSS(timerRemainingSec)})`);
   }
 
-  function toggleMatchDoubleTapTimer(matchTitle) {
+  function toggleMatchDoubleTapTimer(matchId, matchTitle) {
     ensureAudioContext();
+    const isSameMatch = activeMatchId === matchId;
+    activeMatchId = matchId;
     activeMatchLabel = matchTitle;
-    if (timerRunning) {
+
+    if (timerRunning && isSameMatch) {
       stopTimerInterval();
       updateTimerUI();
       showToast(`⏸ Пауза: ${matchTitle} (${formatMMSS(timerRemainingSec)})`);
     } else {
+      if (timerRunning && !isSameMatch) {
+        stopTimerInterval();
+      }
       if (timerRemainingSec <= 0) {
         timerRemainingSec = timerDurationSec;
       }
-      startTimerWithLabel(matchTitle);
-      showToast(`⏱️ Старт: ${matchTitle} (${formatMMSS(timerRemainingSec)})`);
+      startTimerForMatch(matchId, matchTitle);
+      showToast(`🏃 Идёт игра: ${matchTitle}`);
     }
   }
 
@@ -1299,6 +1353,10 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.teams) && Array.isArray(parsed.matches) && parsed.rounds) {
+          parsed.matches.forEach(m => {
+            m.status = normalizeMatchStatus(m);
+            m.played = (m.status === 'finished');
+          });
           state = parsed;
         } else {
           state = null;
@@ -1442,6 +1500,8 @@
       if (confirm('Завершить текущий турнир и очистить результаты?')) {
         stopCameraStream();
         stopTimerInterval();
+        activeMatchId = null;
+        activeMatchLabel = '';
         state = null;
         uploadedBgImage = null;
         lastGeneratedDataUrl = null;
@@ -1514,8 +1574,8 @@
     `;
 
     const champEl = document.getElementById('liveOverlayChamp');
-    const anyPlayed = state.matches.some(m => m.played);
-    if (anyPlayed && rows.length > 0 && state.activeStandingsTab === 'overall') {
+    const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
+    if (anyFinished && rows.length > 0 && state.activeStandingsTab === 'overall') {
       champEl.textContent = `🏆 ЧЕМПИОН: ${rows[0].name.toUpperCase()}`;
       champEl.classList.remove('hidden');
     } else {
@@ -1551,7 +1611,7 @@
         video.play().catch(() => {});
       }
     } catch (err) {
-      showToast('Не удалось открыть камеру — выберите фото из галереи');
+      showToast('Не удалось открыть камеру — проверьте разрешение');
       closeCameraOverlay();
     }
   }
@@ -1702,6 +1762,7 @@
           awayId,
           homeScore: 0,
           awayScore: 0,
+          status: 'pending',
           played: false
         });
       });
@@ -1762,7 +1823,7 @@
     switchMainView('matches');
   }
 
-  function attachDoubleTapHandler(cardEl, matchTitle) {
+  function attachDoubleTapHandler(cardEl, matchId, matchTitle) {
     let lastTapTime = 0;
 
     cardEl.addEventListener('touchend', (e) => {
@@ -1773,7 +1834,7 @@
       if (now - lastTapTime <= 320) {
         e.preventDefault();
         lastTapTime = 0;
-        toggleMatchDoubleTapTimer(matchTitle);
+        toggleMatchDoubleTapTimer(matchId, matchTitle);
       } else {
         lastTapTime = now;
       }
@@ -1783,8 +1844,18 @@
       if (e.target.closest('.mini-btn') || e.target.closest('.reset-match-btn')) {
         return;
       }
-      toggleMatchDoubleTapTimer(matchTitle);
+      toggleMatchDoubleTapTimer(matchId, matchTitle);
     });
+  }
+
+  function getStatusBadgeHtml(status) {
+    if (status === 'live') {
+      return '<span class="status-live">🏃 Идёт игра</span>';
+    }
+    if (status === 'finished') {
+      return '<span class="status-finished">✅ Сыгран</span>';
+    }
+    return '<span>⏳ Ожидается</span>';
   }
 
   function renderMatchesScreen() {
@@ -1804,9 +1875,9 @@
     }
 
     const roundMatches = state.matches.filter(m => m.round === state.activeRoundTab);
-    const playedCount = roundMatches.filter(m => m.played).length;
+    const finishedCount = roundMatches.filter(m => normalizeMatchStatus(m) === 'finished').length;
     document.getElementById('roundProgress').textContent =
-      `Сыграно матчей в круге: ${playedCount} из ${roundMatches.length}`;
+      `Сыграно матчей в круге: ${finishedCount} из ${roundMatches.length}`;
 
     const listEl = document.getElementById('matchesList');
     listEl.innerHTML = '';
@@ -1814,15 +1885,18 @@
     const teamMap = Object.fromEntries(state.teams.map(t => [t.id, t]));
 
     roundMatches.forEach((m, idx) => {
+      const st = normalizeMatchStatus(m);
       const home = teamMap[m.homeId];
       const away = teamMap[m.awayId];
       const card = document.createElement('div');
-      card.className = `match-card ${m.played ? 'played' : ''}`;
+      card.className = `match-card ${st}`;
+
+      const showReset = st !== 'pending' || m.homeScore > 0 || m.awayScore > 0;
 
       card.innerHTML = `
         <div class="match-meta">
-          <span>Игра #${idx + 1} • ${m.played ? '✅ Сыгран' : '⏳ Ожидается'}</span>
-          ${m.played ? `<button type="button" class="reset-match-btn">Сбросить</button>` : ''}
+          <span>Игра #${idx + 1} • ${getStatusBadgeHtml(st)}</span>
+          ${showReset ? `<button type="button" class="reset-match-btn">Сбросить</button>` : ''}
         </div>
         <div class="match-body">
           <div class="team-block left">
@@ -1853,7 +1927,7 @@
         </div>
       `;
 
-      attachDoubleTapHandler(card, `Игра #${idx + 1}: ${home.name} — ${away.name}`);
+      attachDoubleTapHandler(card, m.id, `Игра #${idx + 1}: ${home.name} — ${away.name}`);
 
       card.querySelectorAll('.mini-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -1865,20 +1939,8 @@
           } else {
             m.awayScore = Math.max(0, m.awayScore + delta);
           }
-          m.played = true;
           saveState();
           renderMatchesScreen();
-        });
-      });
-
-      card.querySelectorAll('.score-val').forEach(box => {
-        box.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!m.played) {
-            m.played = true;
-            saveState();
-            renderMatchesScreen();
-          }
         });
       });
 
@@ -1886,8 +1948,13 @@
       if (resetBtn) {
         resetBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (activeMatchId === m.id && timerRunning) {
+            stopTimerInterval();
+            updateTimerUI();
+          }
           m.homeScore = 0;
           m.awayScore = 0;
+          m.status = 'pending';
           m.played = false;
           saveState();
           renderMatchesScreen();
@@ -1904,7 +1971,7 @@
     const lossPts = 0;
 
     const relevantMatches = state.matches.filter(m =>
-      m.played && (roundFilter === 'overall' || m.round === roundFilter)
+      isMatchCountedInTable(m) && (roundFilter === 'overall' || m.round === roundFilter)
     );
 
     const stats = {};
@@ -2090,7 +2157,6 @@
     ctx.closePath();
   }
 
-  // Горизонтальная афиша 16:9 (1280 x 720) — без ctx.filter, чтобы фото не пропадало в чёрный фон
   function generatePoster() {
     const rows = calculateTable(state.activeStandingsTab);
     const canvas = document.createElement('canvas');
@@ -2135,8 +2201,8 @@
     const rowH = 38;
     const headerBlockH = 74;
     const cardH = headerBlockH + visibleRows.length * rowH;
-    const anyPlayed = state.matches.some(m => m.played);
-    const showChamp = anyPlayed && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
+    const anyFinished = state.matches.some(m => isMatchCountedInTable(m));
+    const showChamp = anyFinished && visibleRows.length > 0 && state.activeStandingsTab === 'overall';
 
     const cardX = 32;
     const cardW = showChamp ? 830 : W - 64;
