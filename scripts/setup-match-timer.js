@@ -133,8 +133,8 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
     private void playTripleWhistleAsync() {
         WHISTLE_EXECUTOR.execute(() -> {
             try {
-                int sampleRate = 22050;
-                double[] blastDurations = new double[]{0.34, 0.34, 0.50};
+                int sampleRate = 44100;
+                double[] blastDurations = new double[]{0.24, 0.24, 0.44};
                 double[] pauseDurations = new double[]{0.14, 0.14, 0.0};
 
                 double totalSec = 0.0;
@@ -154,17 +154,20 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                         double progress = t / dur;
 
                         double env = 1.0;
-                        double fadeIn = 0.025;
-                        double fadeOut = 0.05;
-                        if (t < fadeIn) {
-                            env = t / fadeIn;
-                        } else if (t > (dur - fadeOut)) {
-                            env = Math.max(0.0, (dur - t) / fadeOut);
+                        double attack = 0.015;
+                        double release = 0.035;
+                        if (t < attack) {
+                            env = t / attack;
+                        } else if (t > (dur - release)) {
+                            env = Math.max(0.0, (dur - t) / release);
                         }
 
-                        double freq = 2820.0 - 130.0 * progress;
-                        double trill = Math.sin(2.0 * Math.PI * 38.0 * t) * 95.0;
-                        double sample = Math.sin(2.0 * Math.PI * (freq + trill) * t) * env * 0.45;
+                        double f1 = 2880.0 - 120.0 * progress;
+                        double f2 = f1 * 2.0;
+                        double wave = 0.85 * Math.sin(2.0 * Math.PI * f1 * t)
+                                    + 0.15 * Math.sin(2.0 * Math.PI * f2 * t);
+
+                        double sample = wave * env * 0.42;
                         pcm[startIdx + i] = (short) (sample * Short.MAX_VALUE);
                     }
                     cursor += dur + pauseDurations[b];
