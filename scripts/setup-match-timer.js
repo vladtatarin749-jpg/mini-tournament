@@ -26,6 +26,7 @@ const packageName = pkgMatch ? pkgMatch[1] : "com.example.app";
 
 const serviceCode = `package ${packageName}
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -51,9 +52,11 @@ class MatchTimerService : Service() {
     companion object {
         const val CHANNEL_ID = "match_timer_channel"
         const val NOTIFICATION_ID = 9001
+        const val ALARM_REQUEST_CODE = 9002
 
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_ALARM_TRIGGER = "ACTION_ALARM_TRIGGER"
 
         const val EXTRA_END_TIME_MS = "EXTRA_END_TIME_MS"
         const val EXTRA_LABEL = "EXTRA_LABEL"
@@ -76,6 +79,7 @@ class MatchTimerService : Service() {
     private var whistleEnabled = true
     private var mediaPlayer: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var finishedTriggered = false
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -101,6 +105,7 @@ class MatchTimerService : Service() {
                 val endTime = intent.getLongExtra(EXTRA_END_TIME_MS, 0L)
                 val label = intent.getStringExtra(EXTRA_LABEL).orEmpty()
                 whistleEnabled = intent.getBooleanExtra(EXTRA_WHISTLE, true)
+                finishedTriggered = false
 
                 if (endTime <= System.currentTimeMillis()) {
                     stopTimerService()
@@ -113,9 +118,24 @@ class MatchTimerService : Service() {
 
                 val initialLeft = currentEndTimeMs - System.currentTimeMillis()
                 startForeground(NOTIFICATION_ID, buildNotification(initialLeft))
+                scheduleExactAlarm(endTime, label, whistleEnabled)
 
                 handler.removeCallbacks(tickRunnable)
                 handler.postDelayed(tickRunnable, 1000L)
+            }
+
+            ACTION_ALARM_TRIGGER -> {
+                if (intent.hasExtra(EXTRA_LABEL)) {
+                    val lbl = intent.getStringExtra(EXTRA_LABEL).orEmpty()
+                    if (lbl.isNotBlank()) currentLabel = lbl
+                }
+                if (intent.hasExtra(EXTRA_WHISTLE)) {
+                    whistleEnabled = intent.getBooleanExtra(EXTRA_WHISTLE, true)
+                }
+                if (!isRunning && currentEndTimeMs == 0L && finishedTriggered) {
+                    return START_NOT_STICKY
+                }
+                onTimerFinished()
             }
 
             ACTION_STOP, null -> {
@@ -123,6 +143,54 @@ class MatchTimerService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun buildAlarmPendingIntent(label: String, whistle: Boolean): PendingIntent {
+        val alarmIntent = Intent(this, MatchTimerService::class.java).apply {
+            action = ACTION_ALARM_TRIGGER
+            putExtra(EXTRA_LABEL, label)
+            putExtra(EXTRA_WHISTLE, whistle)
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getService(this, ALARM_REQUEST_CODE, alarmIntent, flags)
+    }
+
+    private fun scheduleExactAlarm(endTimeMs: Long, label: String, whistle: Boolean) {
+        try {
+            val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = buildAlarmPendingIntent(label, whistle)
+            am.cancel(pi)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                val showIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val showFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                }
+                val showPi = PendingIntent.getActivity(this, 1, showIntent, showFlags)
+                val info = AlarmManager.AlarmClockInfo(endTimeMs, showPi)
+                am.setAlarmClock(info, pi)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+                am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, pi)
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, endTimeMs, pi)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun cancelExactAlarm() {
+        try {
+            val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = buildAlarmPendingIntent(currentLabel, whistleEnabled)
+            am.cancel(pi)
+        } catch (_: Exception) {}
     }
 
     private fun acquireAlertWakeLock() {
@@ -133,7 +201,7 @@ class MatchTimerService : Service() {
                 wakeLock?.setReferenceCounted(false)
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(5000L)
+                wakeLock?.acquire(15000L)
             }
         } catch (_: Exception) {}
     }
@@ -157,7 +225,10 @@ class MatchTimerService : Service() {
     }
 
     private fun onTimerFinished() {
+        if (finishedTriggered) return
+        finishedTriggered = true
         handler.removeCallbacks(tickRunnable)
+        cancelExactAlarm()
         isRunning = false
         currentEndTimeMs = 0L
 
@@ -166,19 +237,16 @@ class MatchTimerService : Service() {
             triggerEndAlert()
         }
 
+        updateFinishedNotification()
         MatchTimerPlugin.notifyTimerFinished(currentLabel)
-
-        handler.postDelayed({
-            stopMediaPlayer()
-            releaseAlertWakeLock()
-            stopSelf()
-        }, 2500L)
     }
 
     private fun stopTimerService() {
         handler.removeCallbacks(tickRunnable)
+        cancelExactAlarm()
         isRunning = false
         currentEndTimeMs = 0L
+        finishedTriggered = false
         stopMediaPlayer()
         releaseAlertWakeLock()
         try {
@@ -204,11 +272,11 @@ class MatchTimerService : Service() {
             vibrator?.let {
                 if (it.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val pattern = longArrayOf(0, 350, 180, 350, 180, 500)
+                        val pattern = longArrayOf(0, 450, 200, 450, 200, 600)
                         it.vibrate(VibrationEffect.createWaveform(pattern, -1))
                     } else {
                         @Suppress("DEPRECATION")
-                        it.vibrate(longArrayOf(0, 350, 180, 350, 180, 500), -1)
+                        it.vibrate(longArrayOf(0, 450, 200, 450, 200, 600), -1)
                     }
                 }
             }
@@ -232,11 +300,29 @@ class MatchTimerService : Service() {
                 mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                 mp.setDataSource(applicationContext, uri)
                 mp.isLooping = false
+                mp.setOnCompletionListener {
+                    stopMediaPlayer()
+                    releaseAlertWakeLock()
+                }
                 mp.prepare()
                 mp.start()
                 mediaPlayer = mp
             }
         } catch (_: Exception) {}
+    }
+
+    private fun updateFinishedNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val title = if (currentLabel.isNotBlank()) "Матч окончен: $currentLabel" else "Матч окончен"
+        val notif = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText("Время вышло • 00:00")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setOngoing(false)
+            .setOnlyAlertOnce(false)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        nm.notify(NOTIFICATION_ID, notif)
     }
 
     private fun updateNotification(leftMs: Long) {
@@ -290,6 +376,7 @@ class MatchTimerService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
+        cancelExactAlarm()
         isRunning = false
         stopMediaPlayer()
         releaseAlertWakeLock()
@@ -398,7 +485,9 @@ const perms = [
   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
   '<uses-permission android:name="android.permission.VIBRATE" />',
-  '<uses-permission android:name="android.permission.WAKE_LOCK" />'
+  '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+  '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />',
+  '<uses-permission android:name="android.permission.USE_EXACT_ALARM" />'
 ].filter(p => !xml.includes(p)).join("\n    ");
 
 if (perms) {
