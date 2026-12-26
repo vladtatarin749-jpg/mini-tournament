@@ -34,11 +34,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -72,6 +74,8 @@ class MatchTimerService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var whistleEnabled = true
+    private var mediaPlayer: MediaPlayer? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -121,23 +125,62 @@ class MatchTimerService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun acquireAlertWakeLock() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (wakeLock == null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:MatchTimerAlert")
+                wakeLock?.setReferenceCounted(false)
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(5000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseAlertWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun stopMediaPlayer() {
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {}
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
+        mediaPlayer = null
+    }
+
     private fun onTimerFinished() {
         handler.removeCallbacks(tickRunnable)
         isRunning = false
         currentEndTimeMs = 0L
 
+        acquireAlertWakeLock()
         if (whistleEnabled) {
             triggerEndAlert()
         }
 
         MatchTimerPlugin.notifyTimerFinished(currentLabel)
-        stopSelf()
+
+        handler.postDelayed({
+            stopMediaPlayer()
+            releaseAlertWakeLock()
+            stopSelf()
+        }, 2500L)
     }
 
     private fun stopTimerService() {
         handler.removeCallbacks(tickRunnable)
         isRunning = false
         currentEndTimeMs = 0L
+        stopMediaPlayer()
+        releaseAlertWakeLock()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -172,22 +215,26 @@ class MatchTimerService : Service() {
         } catch (_: Exception) {}
 
         try {
+            stopMediaPlayer()
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             if (uri != null) {
-                val ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                val mp = MediaPlayer()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    ringtone?.audioAttributes = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
+                    mp.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
                 }
-                ringtone?.play()
-                handler.postDelayed({
-                    try {
-                        if (ringtone?.isPlaying == true) ringtone.stop()
-                    } catch (_: Exception) {}
-                }, 2200L)
+                mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+                mp.setDataSource(applicationContext, uri)
+                mp.isLooping = false
+                mp.prepare()
+                mp.start()
+                mediaPlayer = mp
             }
         } catch (_: Exception) {}
     }
@@ -244,6 +291,8 @@ class MatchTimerService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         isRunning = false
+        stopMediaPlayer()
+        releaseAlertWakeLock()
         super.onDestroy()
     }
 
