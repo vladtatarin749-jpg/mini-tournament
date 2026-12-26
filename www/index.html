@@ -1279,7 +1279,11 @@
     const mt = getMatchTimerPlugin();
     if (!mt || typeof mt.start !== 'function') return;
     try {
-      const p = mt.start({ endTimeMs, label: label || '', whistle: !!whistle });
+      const p = mt.start({
+        endTimeMs: Number(endTimeMs),
+        label: String(label || ''),
+        whistle: Boolean(whistle)
+      });
       if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (e) {}
   }
@@ -1299,9 +1303,10 @@
     try {
       const st = await mt.status();
       if (!st) return;
-      if (st.running && Number(st.endTimeMs) > Date.now()) {
+      const endMs = Number(st.endTimeMs || 0);
+      if (st.running && endMs > Date.now()) {
         timerRunning = true;
-        timerEndTimestamp = Number(st.endTimeMs);
+        timerEndTimestamp = endMs;
         if (st.label) activeMatchLabel = String(st.label);
         timerRemainingSec = Math.max(1, Math.ceil((timerEndTimestamp - Date.now()) / 1000));
         if (!timerInterval) {
@@ -1310,7 +1315,7 @@
           }, 250);
         }
         updateTimerUI();
-      } else if (timerRunning && (!st.running || !st.endTimeMs || Number(st.endTimeMs) <= Date.now())) {
+      } else if (timerRunning && (!st.running || !endMs || endMs <= Date.now())) {
         completeRunningMatch(false);
       }
     } catch (e) {}
