@@ -34,6 +34,10 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -42,13 +46,18 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
 import androidx.core.app.NotificationCompat;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MatchTimerAlarmReceiver extends BroadcastReceiver {
+
+    private static final ExecutorService WHISTLE_EXECUTOR = Executors.newSingleThreadExecutor();
 
     @Override
     public void onReceive(Context context, Intent intent) {
         String label = intent != null ? intent.getStringExtra(MatchTimerService.EXTRA_LABEL) : "";
         if (label == null) label = "";
+        boolean whistle = intent == null || intent.getBooleanExtra(MatchTimerService.EXTRA_WHISTLE, true);
 
         MatchTimerService.isRunning = false;
         MatchTimerService.isFinished = true;
@@ -65,7 +74,7 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                     PowerManager.PARTIAL_WAKE_LOCK,
                     context.getPackageName() + ":MatchTimerFinishLock"
                 );
-                wakeLock.acquire(5000L);
+                wakeLock.acquire(6000L);
             }
         } catch (Exception e) {
             MatchTimerService.lastError = "wakeLock: " + e.getMessage();
@@ -91,6 +100,10 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
             MatchTimerService.lastError = "vibrator: " + e.getMessage();
         }
 
+        if (whistle) {
+            playTripleWhistleAsync();
+        }
+
         showFinishedNotification(context, label);
         MatchTimerPlugin.notifyTimerFinished(label);
 
@@ -113,8 +126,96 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 try {
                     if (finalWl.isHeld()) finalWl.release();
                 } catch (Exception ignored) {}
-            }, 3000L);
+            }, 4000L);
         }
+    }
+
+    private void playTripleWhistleAsync() {
+        WHISTLE_EXECUTOR.execute(() -> {
+            try {
+                int sampleRate = 22050;
+                double[] blastDurations = new double[]{0.34, 0.34, 0.50};
+                double[] pauseDurations = new double[]{0.14, 0.14, 0.0};
+
+                double totalSec = 0.0;
+                for (int i = 0; i < blastDurations.length; i++) {
+                    totalSec += blastDurations[i] + pauseDurations[i];
+                }
+                int totalSamples = (int) Math.ceil(totalSec * sampleRate);
+                short[] pcm = new short[totalSamples];
+
+                double cursor = 0.0;
+                for (int b = 0; b < blastDurations.length; b++) {
+                    double dur = blastDurations[b];
+                    int startIdx = (int) (cursor * sampleRate);
+                    int count = (int) (dur * sampleRate);
+                    for (int i = 0; i < count && (startIdx + i) < totalSamples; i++) {
+                        double t = (double) i / sampleRate;
+                        double progress = t / dur;
+
+                        double env = 1.0;
+                        double fadeIn = 0.025;
+                        double fadeOut = 0.05;
+                        if (t < fadeIn) {
+                            env = t / fadeIn;
+                        } else if (t > (dur - fadeOut)) {
+                            env = Math.max(0.0, (dur - t) / fadeOut);
+                        }
+
+                        double freq = 2820.0 - 130.0 * progress;
+                        double trill = Math.sin(2.0 * Math.PI * 38.0 * t) * 95.0;
+                        double sample = Math.sin(2.0 * Math.PI * (freq + trill) * t) * env * 0.45;
+                        pcm[startIdx + i] = (short) (sample * Short.MAX_VALUE);
+                    }
+                    cursor += dur + pauseDurations[b];
+                }
+
+                int minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                );
+                int bufSize = Math.max(minBuf, pcm.length * 2);
+
+                AudioTrack track;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    track = new AudioTrack(
+                        new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                        new AudioFormat.Builder()
+                            .setSampleRate(sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                        bufSize,
+                        AudioTrack.MODE_STATIC,
+                        AudioManager.AUDIO_SESSION_ID_GENERATE
+                    );
+                } else {
+                    track = new AudioTrack(
+                        AudioManager.STREAM_MUSIC,
+                        sampleRate,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        bufSize,
+                        AudioTrack.MODE_STATIC
+                    );
+                }
+
+                track.write(pcm, 0, pcm.length);
+                track.play();
+
+                long sleepMs = (long) (totalSec * 1000.0) + 180L;
+                Thread.sleep(sleepMs);
+
+                try { track.stop(); } catch (Exception ignored) {}
+                try { track.release(); } catch (Exception ignored) {}
+            } catch (Exception e) {
+                MatchTimerService.lastError = "whistleTrack: " + e.getMessage();
+            }
+        });
     }
 
     private void showFinishedNotification(Context context, String label) {
