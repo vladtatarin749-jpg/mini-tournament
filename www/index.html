@@ -1269,6 +1269,34 @@
   let activeMatchId = null;
   let activeMatchLabel = '';
 
+  function getMatchTimerPlugin() {
+    try {
+      return window.Capacitor &&
+        window.Capacitor.Plugins &&
+        window.Capacitor.Plugins.MatchTimer
+        ? window.Capacitor.Plugins.MatchTimer
+        : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function nativeTimerStart(endTimeMs, label, whistle) {
+    const mt = getMatchTimerPlugin();
+    if (!mt || typeof mt.start !== 'function') return;
+    try {
+      await mt.start({ endTimeMs, label: label || '', whistle: !!whistle });
+    } catch (e) {}
+  }
+
+  async function nativeTimerStop() {
+    const mt = getMatchTimerPlugin();
+    if (!mt || typeof mt.stop !== 'function') return;
+    try {
+      await mt.stop();
+    } catch (e) {}
+  }
+
   function getLocalNotificationsPlugin() {
     try {
       return window.Capacitor &&
@@ -1566,6 +1594,7 @@
     }
     timerRunning = false;
     timerEndTimestamp = null;
+    nativeTimerStop();
     cancelMatchEndNotification();
   }
 
@@ -1585,6 +1614,7 @@
     }
     timerRunning = true;
     timerEndTimestamp = Date.now() + timerRemainingSec * 1000;
+    nativeTimerStart(timerEndTimestamp, activeMatchLabel, whistleEnabled);
     scheduleMatchEndNotification(timerEndTimestamp, activeMatchLabel);
 
     if (activeMatchId != null) {
@@ -1688,6 +1718,15 @@
       renderTeamInputs();
       syncPresetHighlight(timerDurationSec);
       updateTimerUI();
+
+      const mt = getMatchTimerPlugin();
+      if (mt && typeof mt.addListener === 'function') {
+        mt.addListener('matchTimerFinished', () => {
+          if (timerRunning || activeMatchId != null) {
+            completeRunningMatch(false);
+          }
+        });
+      }
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
@@ -2584,7 +2623,7 @@
       a.played++;
       h.gf += m.homeScore;
       a.ga += m.awayScore;
-      h.gf += m.awayScore;
+      a.gf += m.awayScore;
       a.ga += m.homeScore;
 
       if (m.homeScore > m.awayScore) {
