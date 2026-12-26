@@ -1265,6 +1265,8 @@
   let audioCtx = null;
   let activeMatchId = null;
   let activeMatchLabel = '';
+  let activeSessionEndMs = null;
+  let lastWhistledSessionEndMs = null;
   let lastNativeDiag = 'MatchTimer: WEB-only';
 
   function setNativeDiag(text) {
@@ -1337,6 +1339,7 @@
       if (st.running && endMs > Date.now()) {
         timerRunning = true;
         timerEndTimestamp = endMs;
+        activeSessionEndMs = endMs;
         if (st.label) activeMatchLabel = String(st.label);
         timerRemainingSec = Math.max(1, Math.ceil((timerEndTimestamp - Date.now()) / 1000));
         if (!timerInterval) {
@@ -1346,8 +1349,9 @@
         }
         updateTimerUI();
       } else if (st.finished || (timerRunning && (!st.running || !endMs || endMs <= Date.now()))) {
+        const alreadyPlayedInReceiver = Boolean(activeSessionEndMs && lastWhistledSessionEndMs === activeSessionEndMs);
         if (timerRunning || timerRemainingSec > 0 || activeMatchId != null) {
-          completeRunningMatch(true);
+          completeRunningMatch(!alreadyPlayedInReceiver);
         }
       }
     } catch (e) {
@@ -1570,13 +1574,17 @@
 
   function completeRunningMatch(playSound = true) {
     const finishedId = activeMatchId;
+    const sessionKey = activeSessionEndMs;
     stopTimerInterval(false);
     timerRemainingSec = 0;
     if (finishedId != null) {
       setMatchStatus(finishedId, 'finished');
     }
     updateTimerUI();
-    if (playSound) {
+    if (playSound && (!sessionKey || lastWhistledSessionEndMs !== sessionKey)) {
+      if (sessionKey) {
+        lastWhistledSessionEndMs = sessionKey;
+      }
       playRefereeWhistle('end');
     }
     showToast('🏁 Матч окончен! Статус: Сыгран');
@@ -1604,6 +1612,7 @@
     timerRunning = false;
     timerEndTimestamp = null;
     if (stopNative) {
+      activeSessionEndMs = null;
       nativeTimerStop();
     }
   }
@@ -1624,6 +1633,7 @@
     }
     timerRunning = true;
     timerEndTimestamp = Date.now() + timerRemainingSec * 1000;
+    activeSessionEndMs = timerEndTimestamp;
     nativeTimerStart(timerEndTimestamp, activeMatchLabel, whistleEnabled);
 
     if (activeMatchId != null) {
@@ -1734,8 +1744,13 @@
         if (typeof mt.addListener === 'function') {
           try {
             mt.addListener('matchTimerFinished', () => {
+              const sessionKey = activeSessionEndMs;
+              const alreadyPlayed = Boolean(sessionKey && lastWhistledSessionEndMs === sessionKey);
+              if (sessionKey) {
+                lastWhistledSessionEndMs = sessionKey;
+              }
               if (timerRunning || activeMatchId != null) {
-                completeRunningMatch(true);
+                completeRunningMatch(!alreadyPlayed);
               }
             });
           } catch (e) {}
