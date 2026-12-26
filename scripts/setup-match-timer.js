@@ -79,7 +79,8 @@ class MatchTimerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var whistleEnabled = true
     private var mediaPlayer: MediaPlayer? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var runWakeLock: PowerManager.WakeLock? = null
+    private var alertWakeLock: PowerManager.WakeLock? = null
     private var finishedTriggered = false
 
     private val tickRunnable = object : Runnable {
@@ -116,6 +117,9 @@ class MatchTimerService : Service() {
                 currentEndTimeMs = endTime
                 currentLabel = label
                 isRunning = true
+
+                val durationMs = (endTime - System.currentTimeMillis()).coerceAtLeast(1000L) + 15000L
+                acquireRunWakeLock(durationMs)
 
                 val initialLeft = currentEndTimeMs - System.currentTimeMillis()
                 startForeground(NOTIFICATION_ID, buildNotification(initialLeft))
@@ -207,23 +211,42 @@ class MatchTimerService : Service() {
         } catch (_: Exception) {}
     }
 
+    private fun acquireRunWakeLock(timeoutMs: Long) {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            if (runWakeLock == null) {
+                runWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:MatchTimerRun")
+                runWakeLock?.setReferenceCounted(false)
+            }
+            runWakeLock?.acquire(timeoutMs)
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseRunWakeLock() {
+        try {
+            if (runWakeLock?.isHeld == true) {
+                runWakeLock?.release()
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun acquireAlertWakeLock() {
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            if (wakeLock == null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:MatchTimerAlert")
-                wakeLock?.setReferenceCounted(false)
+            if (alertWakeLock == null) {
+                alertWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:MatchTimerAlert")
+                alertWakeLock?.setReferenceCounted(false)
             }
-            if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(20000L)
+            if (alertWakeLock?.isHeld == false) {
+                alertWakeLock?.acquire(20000L)
             }
         } catch (_: Exception) {}
     }
 
     private fun releaseAlertWakeLock() {
         try {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
+            if (alertWakeLock?.isHeld == true) {
+                alertWakeLock?.release()
             }
         } catch (_: Exception) {}
     }
@@ -243,6 +266,7 @@ class MatchTimerService : Service() {
         finishedTriggered = true
         handler.removeCallbacks(tickRunnable)
         cancelExactAlarm()
+        releaseRunWakeLock()
         isRunning = false
         currentEndTimeMs = 0L
 
@@ -258,6 +282,7 @@ class MatchTimerService : Service() {
     private fun stopTimerService() {
         handler.removeCallbacks(tickRunnable)
         cancelExactAlarm()
+        releaseRunWakeLock()
         isRunning = false
         currentEndTimeMs = 0L
         finishedTriggered = false
@@ -391,6 +416,7 @@ class MatchTimerService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         cancelExactAlarm()
+        releaseRunWakeLock()
         isRunning = false
         stopMediaPlayer()
         releaseAlertWakeLock()
@@ -513,9 +539,10 @@ fs.writeFileSync(path.join(pkgDir, "MatchTimerService.kt"), serviceCode, "utf8")
 fs.writeFileSync(path.join(pkgDir, "MatchTimerPlugin.kt"), pluginCode, "utf8");
 
 if (!mainSrc.includes("MatchTimerPlugin")) {
-  if (mainSrc.includes("onCreate(")) {
+  const onCreateRegex = /fun\s+onCreate\s*\([^)]*\)\s*(?::[^{]+)?\{/;
+  if (onCreateRegex.test(mainSrc)) {
     mainSrc = mainSrc.replace(
-      /override\s+fun\s+onCreate\s*\([^)]*\)\s*\{/,
+      onCreateRegex,
       match => `${match}\n        registerPlugin(MatchTimerPlugin::class.java)`
     );
   }
@@ -542,7 +569,11 @@ const serviceXml = `        <service
             android:name=".MatchTimerService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />`;
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="match_timer_countdown" />
+        </service>`;
 
 if (!xml.includes("MatchTimerService") && xml.includes("</application>")) {
   xml = xml.replace("</application>", `${serviceXml}\n    </application>`);
