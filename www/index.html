@@ -382,9 +382,37 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       font-size: 12px;
       color: var(--muted);
       margin-bottom: 10px;
+    }
+
+    .match-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .match-timer-badge {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border);
+      color: #e2e8f0;
+    }
+
+    .match-timer-badge.running {
+      border-color: rgba(74, 222, 128, 0.55);
+      color: #4ade80;
+    }
+
+    .match-timer-badge.finished {
+      border-color: rgba(253, 224, 71, 0.55);
+      color: #fde047;
     }
 
     .status-live {
@@ -477,6 +505,7 @@
       text-decoration: underline;
       cursor: pointer;
       padding: 2px 4px;
+      flex-shrink: 0;
     }
 
     .table-wrap {
@@ -1200,6 +1229,7 @@
 
 <script>
   const STORAGE_KEY = 'mini_tournament_state_v4';
+  const MATCH_END_NOTIF_ID = 77701;
 
   let setupConfig = {
     sport: 'football',
@@ -1215,7 +1245,6 @@
   let uploadedBgDataUrl = null;
   let lastGeneratedDataUrl = null;
 
-  // Относительные координаты (0..1) и масштаб блоков на холсте 16:9
   const DEFAULT_WIDGET_LAYOUT = {
     table: { rx: 0.025, ry: 0.56, scale: 1.0 },
     champ: { rx: 0.71, ry: 0.77, scale: 1.0 }
@@ -1233,11 +1262,62 @@
   let timerDurationSec = 7 * 60;
   let timerRemainingSec = 7 * 60;
   let timerRunning = false;
+  let timerEndTimestamp = null;
   let timerInterval = null;
   let whistleEnabled = true;
   let audioCtx = null;
   let activeMatchId = null;
   let activeMatchLabel = '';
+
+  function getLocalNotificationsPlugin() {
+    try {
+      return window.Capacitor &&
+        window.Capacitor.Plugins &&
+        window.Capacitor.Plugins.LocalNotifications
+        ? window.Capacitor.Plugins.LocalNotifications
+        : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function scheduleMatchEndNotification(endMs, label = '') {
+    const ln = getLocalNotificationsPlugin();
+    if (!ln || !endMs || endMs <= Date.now()) return;
+
+    try {
+      if (typeof ln.requestPermissions === 'function') {
+        const perm = await ln.requestPermissions();
+        if (perm && perm.display === 'denied') return;
+      }
+      if (typeof ln.cancel === 'function') {
+        await ln.cancel({ notifications: [{ id: MATCH_END_NOTIF_ID }] });
+      }
+      const bodyText = label
+        ? `${label} — время вышло, статус: Сыгран`
+        : 'Время матча вышло, статус: Сыгран';
+
+      await ln.schedule({
+        notifications: [
+          {
+            id: MATCH_END_NOTIF_ID,
+            title: '🏁 Матч окончен',
+            body: bodyText,
+            schedule: { at: new Date(endMs), allowWhileIdle: true },
+            sound: whistleEnabled ? undefined : null
+          }
+        ]
+      });
+    } catch (e) {}
+  }
+
+  async function cancelMatchEndNotification() {
+    const ln = getLocalNotificationsPlugin();
+    if (!ln || typeof ln.cancel !== 'function') return;
+    try {
+      await ln.cancel({ notifications: [{ id: MATCH_END_NOTIF_ID }] });
+    } catch (e) {}
+  }
 
   function normalizeMatchStatus(m) {
     if (m.status === 'pending' || m.status === 'live' || m.status === 'finished') {
@@ -1395,6 +1475,27 @@
     });
   }
 
+  function shouldShowMatchTimerBadge(match) {
+    if (!match || activeMatchId !== match.id) return false;
+    const st = normalizeMatchStatus(match);
+    if (st === 'live') return true;
+    if (st === 'finished' && timerRemainingSec === 0) return true;
+    if (st === 'pending' && timerRemainingSec < timerDurationSec) return true;
+    return false;
+  }
+
+  function syncMatchCardTimerBadge() {
+    const badge = document.getElementById('matchCardTimerBadge');
+    if (!badge) return;
+    badge.textContent = `⏱ ${formatMMSS(timerRemainingSec)}`;
+    badge.classList.remove('running', 'finished');
+    if (timerRunning) {
+      badge.classList.add('running');
+    } else if (timerRemainingSec === 0) {
+      badge.classList.add('finished');
+    }
+  }
+
   function updateTimerUI() {
     const disp = document.getElementById('timerDisplay');
     const statusEl = document.getElementById('timerStatusText');
@@ -1426,6 +1527,36 @@
     if (startPauseBtn) {
       startPauseBtn.textContent = timerRunning ? '⏸ Пауза' : '▶ Старт';
     }
+
+    syncMatchCardTimerBadge();
+  }
+
+  function completeRunningMatch(playSound = true) {
+    const finishedId = activeMatchId;
+    stopTimerInterval();
+    timerRemainingSec = 0;
+    if (finishedId != null) {
+      setMatchStatus(finishedId, 'finished');
+    }
+    updateTimerUI();
+    if (playSound) {
+      playRefereeWhistle('end');
+    }
+    showToast('🏁 Матч окончен! Статус: Сыгран');
+  }
+
+  function syncTimerWithClock(playEndSoundWhenDone = true) {
+    if (!timerRunning || !timerEndTimestamp) return;
+    const leftMs = timerEndTimestamp - Date.now();
+    if (leftMs <= 0) {
+      completeRunningMatch(playEndSoundWhenDone);
+    } else {
+      const nextSec = Math.ceil(leftMs / 1000);
+      if (nextSec !== timerRemainingSec) {
+        timerRemainingSec = nextSec;
+        updateTimerUI();
+      }
+    }
   }
 
   function stopTimerInterval() {
@@ -1434,6 +1565,8 @@
       timerInterval = null;
     }
     timerRunning = false;
+    timerEndTimestamp = null;
+    cancelMatchEndNotification();
   }
 
   function startTimerForMatch(matchId = null, label = '') {
@@ -1451,32 +1584,17 @@
       timerRemainingSec = timerDurationSec;
     }
     timerRunning = true;
+    timerEndTimestamp = Date.now() + timerRemainingSec * 1000;
+    scheduleMatchEndNotification(timerEndTimestamp, activeMatchLabel);
+
     if (activeMatchId != null) {
       setMatchStatus(activeMatchId, 'live');
     }
     updateTimerUI();
     playRefereeWhistle('start');
 
-    let lastTick = Date.now();
     timerInterval = setInterval(() => {
-      const now = Date.now();
-      const elapsed = Math.floor((now - lastTick) / 1000);
-      if (elapsed >= 1) {
-        lastTick += elapsed * 1000;
-        timerRemainingSec = Math.max(0, timerRemainingSec - elapsed);
-        updateTimerUI();
-
-        if (timerRemainingSec <= 0) {
-          const finishedId = activeMatchId;
-          stopTimerInterval();
-          if (finishedId != null) {
-            setMatchStatus(finishedId, 'finished');
-          }
-          updateTimerUI();
-          playRefereeWhistle('end');
-          showToast('🏁 Матч окончен! Статус: Сыгран');
-        }
-      }
+      syncTimerWithClock(true);
     }, 250);
   }
 
@@ -1570,6 +1688,13 @@
       renderTeamInputs();
       syncPresetHighlight(timerDurationSec);
       updateTimerUI();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          ensureAudioContext();
+          syncTimerWithClock(true);
+        }
+      });
 
       if (state) {
         showTournamentUI();
@@ -2348,10 +2473,15 @@
       card.className = `match-card ${st}`;
 
       const showReset = st !== 'pending' || m.homeScore > 0 || m.awayScore > 0;
+      const showTimerBadge = shouldShowMatchTimerBadge(m);
+      const badgeCls = timerRunning ? 'running' : (timerRemainingSec === 0 ? 'finished' : '');
 
       card.innerHTML = `
         <div class="match-meta">
-          <span>Игра #${idx + 1} • ${getStatusBadgeHtml(st)}</span>
+          <div class="match-meta-left">
+            <span>Игра #${idx + 1} • ${getStatusBadgeHtml(st)}</span>
+            ${showTimerBadge ? `<span class="match-timer-badge ${badgeCls}" id="matchCardTimerBadge">⏱ ${formatMMSS(timerRemainingSec)}</span>` : ''}
+          </div>
           ${showReset ? `<button type="button" class="reset-match-btn">Сбросить</button>` : ''}
         </div>
         <div class="match-body">
@@ -2454,7 +2584,7 @@
       a.played++;
       h.gf += m.homeScore;
       a.ga += m.awayScore;
-      a.gf += m.awayScore;
+      h.gf += m.awayScore;
       a.ga += m.homeScore;
 
       if (m.homeScore > m.awayScore) {
