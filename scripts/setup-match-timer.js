@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 
 function findMainActivity(dir) {
+  if (!fs.existsSync(dir)) return null;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -16,7 +17,7 @@ function findMainActivity(dir) {
 
 const mainActivityPath = findMainActivity("android/app/src/main");
 if (!mainActivityPath) {
-  throw new Error("MainActivity не найден");
+  throw new Error("MainActivity не найден в android/app/src/main");
 }
 
 const pkgDir = path.dirname(mainActivityPath);
@@ -34,8 +35,10 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
+import android.media.RingtoneManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -49,10 +52,9 @@ import java.util.Locale;
 
 public class MatchTimerService extends Service {
 
-    public static final String CHANNEL_ID = "match_timer_channel_v5";
+    public static final String CHANNEL_ID = "match_timer_channel_v6";
     public static final int NOTIFICATION_ID = 9001;
     public static final int ALARM_REQUEST_CODE = 9002;
-    public static final int EXACT_REQUEST_CODE = 9003;
 
     public static final String ACTION_START = "ACTION_START";
     public static final String ACTION_STOP = "ACTION_STOP";
@@ -68,7 +70,7 @@ public class MatchTimerService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean whistleEnabled = true;
-    private PowerManager.WakeLock runWakeLock = null;
+    private MediaPlayer mediaPlayer = null;
     private PowerManager.WakeLock alertWakeLock = null;
     private boolean finishedTriggered = false;
 
@@ -96,6 +98,7 @@ public class MatchTimerService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         createNotificationChannel();
         String action = intent != null ? intent.getAction() : null;
+
         if (ACTION_START.equals(action)) {
             long endTime = intent.getLongExtra(EXTRA_END_TIME_MS, 0L);
             String label = intent.getStringExtra(EXTRA_LABEL);
@@ -113,9 +116,6 @@ public class MatchTimerService extends Service {
             currentLabel = label;
             isRunning = true;
 
-            long durationMs = Math.max(1000L, endTime - now) + 20000L;
-            acquireRunWakeLock(durationMs);
-
             long initialLeft = currentEndTimeMs - System.currentTimeMillis();
             Notification notif = buildNotification(initialLeft);
             try {
@@ -127,7 +127,7 @@ public class MatchTimerService extends Service {
                 nm.notify(NOTIFICATION_ID, notif);
             }
 
-            scheduleExactAlarm(endTime, label, whistleEnabled);
+            scheduleAlarmClock(endTime, label, whistleEnabled);
 
             handler.removeCallbacks(tickRunnable);
             handler.postDelayed(tickRunnable, 1000L);
@@ -148,7 +148,7 @@ public class MatchTimerService extends Service {
         return START_NOT_STICKY;
     }
 
-    private PendingIntent buildAlarmPendingIntent(int requestCode, String label, boolean whistle) {
+    private PendingIntent buildAlarmPendingIntent(String label, boolean whistle) {
         Intent alarmIntent = new Intent(this, MatchTimerService.class);
         alarmIntent.setAction(ACTION_ALARM_TRIGGER);
         alarmIntent.putExtra(EXTRA_LABEL, label);
@@ -157,20 +157,16 @@ public class MatchTimerService extends Service {
         int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
             : PendingIntent.FLAG_UPDATE_CURRENT;
-        return PendingIntent.getService(this, requestCode, alarmIntent, flags);
+        return PendingIntent.getService(this, ALARM_REQUEST_CODE, alarmIntent, flags);
     }
 
-    private void scheduleExactAlarm(long endTimeMs, String label, boolean whistle) {
+    private void scheduleAlarmClock(long endTimeMs, String label, boolean whistle) {
         try {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
 
-            PendingIntent piClock = buildAlarmPendingIntent(ALARM_REQUEST_CODE, label, whistle);
-            PendingIntent piExact = buildAlarmPendingIntent(EXACT_REQUEST_CODE, label, whistle);
-            am.cancel(piClock);
-            am.cancel(piExact);
-
-            boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
+            PendingIntent pi = buildAlarmPendingIntent(label, whistle);
+            am.cancel(pi);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 Intent showIntent = new Intent(this, MainActivity.class);
@@ -180,49 +176,20 @@ public class MatchTimerService extends Service {
                     : PendingIntent.FLAG_UPDATE_CURRENT;
                 PendingIntent showPi = PendingIntent.getActivity(this, 1, showIntent, showFlags);
                 AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(endTimeMs, showPi);
-                am.setAlarmClock(info, piClock);
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                if (canExact) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, piExact);
-                } else {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, piExact);
-                }
+                am.setAlarmClock(info, pi);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, piExact);
+                am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
             } else {
-                am.set(AlarmManager.RTC_WAKEUP, endTimeMs, piExact);
+                am.set(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
             }
         } catch (Exception ignored) {}
     }
 
-    private void cancelExactAlarm() {
+    private void cancelAlarmClock() {
         try {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            am.cancel(buildAlarmPendingIntent(ALARM_REQUEST_CODE, currentLabel, whistleEnabled));
-            am.cancel(buildAlarmPendingIntent(EXACT_REQUEST_CODE, currentLabel, whistleEnabled));
-        } catch (Exception ignored) {}
-    }
-
-    private void acquireRunWakeLock(long timeoutMs) {
-        try {
-            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            if (pm == null) return;
-            if (runWakeLock == null) {
-                runWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":MatchTimerRun");
-                runWakeLock.setReferenceCounted(false);
-            }
-            runWakeLock.acquire(timeoutMs);
-        } catch (Exception ignored) {}
-    }
-
-    private void releaseRunWakeLock() {
-        try {
-            if (runWakeLock != null && runWakeLock.isHeld()) {
-                runWakeLock.release();
-            }
+            am.cancel(buildAlarmPendingIntent(currentLabel, whistleEnabled));
         } catch (Exception ignored) {}
     }
 
@@ -237,7 +204,7 @@ public class MatchTimerService extends Service {
                 );
                 alertWakeLock.setReferenceCounted(false);
             }
-            alertWakeLock.acquire(10000L);
+            alertWakeLock.acquire(15000L);
         } catch (Exception ignored) {}
     }
 
@@ -249,12 +216,21 @@ public class MatchTimerService extends Service {
         } catch (Exception ignored) {}
     }
 
+    private void stopMediaPlayer() {
+        try {
+            if (mediaPlayer != null) mediaPlayer.stop();
+        } catch (Exception ignored) {}
+        try {
+            if (mediaPlayer != null) mediaPlayer.release();
+        } catch (Exception ignored) {}
+        mediaPlayer = null;
+    }
+
     private void onTimerFinished() {
         if (finishedTriggered) return;
         finishedTriggered = true;
         handler.removeCallbacks(tickRunnable);
-        cancelExactAlarm();
-        releaseRunWakeLock();
+        cancelAlarmClock();
         isRunning = false;
         currentEndTimeMs = 0L;
 
@@ -265,16 +241,16 @@ public class MatchTimerService extends Service {
 
         updateFinishedNotification();
         MatchTimerPlugin.notifyTimerFinished(currentLabel);
-        handler.postDelayed(this::releaseAlertWakeLock, 6000L);
+        handler.postDelayed(this::releaseAlertWakeLock, 8000L);
     }
 
     private void stopTimerService() {
         handler.removeCallbacks(tickRunnable);
-        cancelExactAlarm();
-        releaseRunWakeLock();
+        cancelAlarmClock();
         isRunning = false;
         currentEndTimeMs = 0L;
         finishedTriggered = false;
+        stopMediaPlayer();
         releaseAlertWakeLock();
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
@@ -309,21 +285,33 @@ public class MatchTimerService extends Service {
             }
         } catch (Exception ignored) {}
 
-        new Thread(() -> {
-            ToneGenerator tg = null;
-            try {
-                tg = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
-                for (int i = 0; i < 3; i++) {
-                    tg.startTone(ToneGenerator.TONE_SUP_PIP, 340);
-                    Thread.sleep(500);
+        try {
+            stopMediaPlayer();
+            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+            if (uri != null) {
+                MediaPlayer mp = new MediaPlayer();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    mp.setAudioAttributes(
+                        new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    );
                 }
-            } catch (Exception ignored) {
-            } finally {
-                try {
-                    if (tg != null) tg.release();
-                } catch (Exception ignored) {}
+                mp.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+                mp.setDataSource(getApplicationContext(), uri);
+                mp.setLooping(false);
+                mp.setOnCompletionListener(player -> {
+                    stopMediaPlayer();
+                    releaseAlertWakeLock();
+                });
+                mp.prepare();
+                mp.start();
+                mediaPlayer = mp;
             }
-        }).start();
+        } catch (Exception ignored) {}
     }
 
     private void updateFinishedNotification() {
@@ -348,7 +336,8 @@ public class MatchTimerService extends Service {
             .setAutoCancel(true)
             .setOngoing(false)
             .setOnlyAlertOnce(false)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .build();
         nm.notify(NOTIFICATION_ID, notif);
     }
@@ -383,7 +372,7 @@ public class MatchTimerService extends Service {
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build();
     }
 
@@ -392,7 +381,7 @@ public class MatchTimerService extends Service {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
                 "Таймер матча",
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             );
             channel.setDescription("Отсчёт времени активного матча в фоне и сигнал окончания");
             channel.setShowBadge(true);
@@ -406,9 +395,9 @@ public class MatchTimerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tickRunnable);
-        cancelExactAlarm();
-        releaseRunWakeLock();
+        cancelAlarmClock();
         isRunning = false;
+        stopMediaPlayer();
         releaseAlertWakeLock();
         super.onDestroy();
     }
@@ -533,7 +522,7 @@ public class MatchTimerPlugin extends Plugin {
 
 fs.writeFileSync(path.join(pkgDir, "MatchTimerService.java"), serviceJavaCode, "utf8");
 fs.writeFileSync(path.join(pkgDir, "MatchTimerPlugin.java"), pluginJavaCode, "utf8");
-console.log("Wrote MatchTimerService.java and MatchTimerPlugin.java to:", pkgDir);
+console.log("[MatchTimer] Wrote Java files in:", pkgDir);
 
 const javaCall = "registerPlugin(MatchTimerPlugin.class);";
 if (!mainSrc.includes(javaCall)) {
@@ -555,9 +544,9 @@ if (!mainSrc.includes(javaCall)) {
     }
   }
   fs.writeFileSync(mainActivityPath, mainSrc, "utf8");
-  console.log("MainActivity updated (Java):", mainActivityPath);
+  console.log("[MatchTimer] Updated MainActivity:", mainActivityPath);
 } else {
-  console.log("MainActivity already has registerPlugin(MatchTimerPlugin.class)");
+  console.log("[MatchTimer] MainActivity already registers MatchTimerPlugin");
 }
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
@@ -572,7 +561,7 @@ const perms = [
   '<uses-permission android:name="android.permission.USE_EXACT_ALARM" />'
 ].filter(p => !xml.includes(p)).join("\n    ");
 
-if (perms) {
+if (perms && xml.includes("<application")) {
   xml = xml.replace(/<application/, `${perms}\n\n    <application`);
 }
 
@@ -591,4 +580,4 @@ if (!xml.includes("MatchTimerService") && xml.includes("</application>")) {
 }
 
 fs.writeFileSync(manifestPath, xml, "utf8");
-console.log("AndroidManifest.xml updated, contains MatchTimerService:", xml.includes("MatchTimerService"));
+console.log("[MatchTimer] Manifest has MatchTimerService:", xml.includes("MatchTimerService"));
