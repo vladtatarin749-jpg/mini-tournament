@@ -50,9 +50,10 @@ import androidx.core.app.NotificationCompat
 class MatchTimerService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "match_timer_channel"
+        const val CHANNEL_ID = "match_timer_channel_v2"
         const val NOTIFICATION_ID = 9001
         const val ALARM_REQUEST_CODE = 9002
+        const val EXACT_REQUEST_CODE = 9003
 
         const val ACTION_START = "ACTION_START"
         const val ACTION_STOP = "ACTION_STOP"
@@ -132,9 +133,6 @@ class MatchTimerService : Service() {
                 if (intent.hasExtra(EXTRA_WHISTLE)) {
                     whistleEnabled = intent.getBooleanExtra(EXTRA_WHISTLE, true)
                 }
-                if (!isRunning && currentEndTimeMs == 0L && finishedTriggered) {
-                    return START_NOT_STICKY
-                }
                 onTimerFinished()
             }
 
@@ -145,7 +143,7 @@ class MatchTimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildAlarmPendingIntent(label: String, whistle: Boolean): PendingIntent {
+    private fun buildAlarmPendingIntent(requestCode: Int, label: String, whistle: Boolean): PendingIntent {
         val alarmIntent = Intent(this, MatchTimerService::class.java).apply {
             action = ACTION_ALARM_TRIGGER
             putExtra(EXTRA_LABEL, label)
@@ -156,14 +154,22 @@ class MatchTimerService : Service() {
         } else {
             PendingIntent.FLAG_UPDATE_CURRENT
         }
-        return PendingIntent.getService(this, ALARM_REQUEST_CODE, alarmIntent, flags)
+        return PendingIntent.getService(this, requestCode, alarmIntent, flags)
     }
 
     private fun scheduleExactAlarm(endTimeMs: Long, label: String, whistle: Boolean) {
         try {
             val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val pi = buildAlarmPendingIntent(label, whistle)
-            am.cancel(pi)
+            val piClock = buildAlarmPendingIntent(ALARM_REQUEST_CODE, label, whistle)
+            val piExact = buildAlarmPendingIntent(EXACT_REQUEST_CODE, label, whistle)
+            am.cancel(piClock)
+            am.cancel(piExact)
+
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.canScheduleExactAlarms()
+            } else {
+                true
+            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 val showIntent = Intent(this, MainActivity::class.java).apply {
@@ -176,11 +182,19 @@ class MatchTimerService : Service() {
                 }
                 val showPi = PendingIntent.getActivity(this, 1, showIntent, showFlags)
                 val info = AlarmManager.AlarmClockInfo(endTimeMs, showPi)
-                am.setAlarmClock(info, pi)
+                am.setAlarmClock(info, piClock)
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, piExact)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, piExact)
+                }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
-                am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, pi)
+                am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, piExact)
             } else {
-                am.set(AlarmManager.RTC_WAKEUP, endTimeMs, pi)
+                am.set(AlarmManager.RTC_WAKEUP, endTimeMs, piExact)
             }
         } catch (_: Exception) {}
     }
@@ -188,8 +202,8 @@ class MatchTimerService : Service() {
     private fun cancelExactAlarm() {
         try {
             val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val pi = buildAlarmPendingIntent(currentLabel, whistleEnabled)
-            am.cancel(pi)
+            am.cancel(buildAlarmPendingIntent(ALARM_REQUEST_CODE, currentLabel, whistleEnabled))
+            am.cancel(buildAlarmPendingIntent(EXACT_REQUEST_CODE, currentLabel, whistleEnabled))
         } catch (_: Exception) {}
     }
 
@@ -201,7 +215,7 @@ class MatchTimerService : Service() {
                 wakeLock?.setReferenceCounted(false)
             }
             if (wakeLock?.isHeld == false) {
-                wakeLock?.acquire(15000L)
+                wakeLock?.acquire(20000L)
             }
         } catch (_: Exception) {}
     }
@@ -272,11 +286,11 @@ class MatchTimerService : Service() {
             vibrator?.let {
                 if (it.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val pattern = longArrayOf(0, 450, 200, 450, 200, 600)
+                        val pattern = longArrayOf(0, 500, 220, 500, 220, 650)
                         it.vibrate(VibrationEffect.createWaveform(pattern, -1))
                     } else {
                         @Suppress("DEPRECATION")
-                        it.vibrate(longArrayOf(0, 450, 200, 450, 200, 600), -1)
+                        it.vibrate(longArrayOf(0, 500, 220, 500, 220, 650), -1)
                     }
                 }
             }
@@ -355,7 +369,7 @@ class MatchTimerService : Service() {
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }
 
@@ -364,7 +378,7 @@ class MatchTimerService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Таймер матча",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Отсчёт времени активного матча в фоне"
                 setShowBadge(false)
