@@ -1297,6 +1297,29 @@
     } catch (e) {}
   }
 
+  async function syncWithNativeTimerStatus() {
+    const mt = getMatchTimerPlugin();
+    if (!mt || typeof mt.status !== 'function') return;
+    try {
+      const st = await mt.status();
+      if (!st) return;
+      if (st.running && st.endTimeMs > Date.now()) {
+        timerRunning = true;
+        timerEndTimestamp = Number(st.endTimeMs);
+        if (st.label) activeMatchLabel = String(st.label);
+        timerRemainingSec = Math.max(1, Math.ceil((timerEndTimestamp - Date.now()) / 1000));
+        if (!timerInterval) {
+          timerInterval = setInterval(() => {
+            syncTimerWithClock(true);
+          }, 250);
+        }
+        updateTimerUI();
+      } else if (timerRunning && (!st.running || !st.endTimeMs || st.endTimeMs <= Date.now())) {
+        completeRunningMatch(false);
+      }
+    } catch (e) {}
+  }
+
   function getLocalNotificationsPlugin() {
     try {
       return window.Capacitor &&
@@ -1733,6 +1756,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           ensureAudioContext();
+          syncWithNativeTimerStatus();
           syncTimerWithClock(true);
         }
       });
