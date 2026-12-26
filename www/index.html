@@ -33,7 +33,6 @@
       padding-bottom: 84px;
     }
 
-    /* Полноэкранная заставка 9:16 без зацикливания и без рамки */
     .splash-screen {
       position: fixed;
       inset: 0;
@@ -550,7 +549,6 @@
       font-size: 15px;
     }
 
-    /* Таймер матча */
     .timer-display {
       text-align: center;
       font-size: 56px;
@@ -614,7 +612,6 @@
       padding: 10px 0;
     }
 
-    /* Интерактивный холст ручного позиционирования и масштаба 16:9 */
     .poster-editor-box {
       margin-top: 12px;
     }
@@ -813,7 +810,6 @@
       padding: 12px;
     }
 
-    /* Горизонтальная рамка 16:9 под строй команд */
     .frame-box {
       position: relative;
       width: 100%;
@@ -1229,7 +1225,6 @@
 
 <script>
   const STORAGE_KEY = 'mini_tournament_state_v4';
-  const MATCH_END_NOTIF_ID = 77701;
 
   let setupConfig = {
     sport: 'football',
@@ -1258,7 +1253,6 @@
   let cameraStream = null;
   let facingMode = 'environment';
 
-  // Состояние таймера и свистка
   let timerDurationSec = 7 * 60;
   let timerRemainingSec = 7 * 60;
   let timerRunning = false;
@@ -1281,19 +1275,21 @@
     }
   }
 
-  async function nativeTimerStart(endTimeMs, label, whistle) {
+  function nativeTimerStart(endTimeMs, label, whistle) {
     const mt = getMatchTimerPlugin();
     if (!mt || typeof mt.start !== 'function') return;
     try {
-      await mt.start({ endTimeMs, label: label || '', whistle: !!whistle });
+      const p = mt.start({ endTimeMs, label: label || '', whistle: !!whistle });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (e) {}
   }
 
-  async function nativeTimerStop() {
+  function nativeTimerStop() {
     const mt = getMatchTimerPlugin();
     if (!mt || typeof mt.stop !== 'function') return;
     try {
-      await mt.stop();
+      const p = mt.stop();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
     } catch (e) {}
   }
 
@@ -1303,7 +1299,7 @@
     try {
       const st = await mt.status();
       if (!st) return;
-      if (st.running && st.endTimeMs > Date.now()) {
+      if (st.running && Number(st.endTimeMs) > Date.now()) {
         timerRunning = true;
         timerEndTimestamp = Number(st.endTimeMs);
         if (st.label) activeMatchLabel = String(st.label);
@@ -1314,59 +1310,9 @@
           }, 250);
         }
         updateTimerUI();
-      } else if (timerRunning && (!st.running || !st.endTimeMs || st.endTimeMs <= Date.now())) {
+      } else if (timerRunning && (!st.running || !st.endTimeMs || Number(st.endTimeMs) <= Date.now())) {
         completeRunningMatch(false);
       }
-    } catch (e) {}
-  }
-
-  function getLocalNotificationsPlugin() {
-    try {
-      return window.Capacitor &&
-        window.Capacitor.Plugins &&
-        window.Capacitor.Plugins.LocalNotifications
-        ? window.Capacitor.Plugins.LocalNotifications
-        : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  async function scheduleMatchEndNotification(endMs, label = '') {
-    const ln = getLocalNotificationsPlugin();
-    if (!ln || !endMs || endMs <= Date.now()) return;
-
-    try {
-      if (typeof ln.requestPermissions === 'function') {
-        const perm = await ln.requestPermissions();
-        if (perm && perm.display === 'denied') return;
-      }
-      if (typeof ln.cancel === 'function') {
-        await ln.cancel({ notifications: [{ id: MATCH_END_NOTIF_ID }] });
-      }
-      const bodyText = label
-        ? `${label} — время вышло, статус: Сыгран`
-        : 'Время матча вышло, статус: Сыгран';
-
-      await ln.schedule({
-        notifications: [
-          {
-            id: MATCH_END_NOTIF_ID,
-            title: '🏁 Матч окончен',
-            body: bodyText,
-            schedule: { at: new Date(endMs), allowWhileIdle: true },
-            sound: whistleEnabled ? undefined : null
-          }
-        ]
-      });
-    } catch (e) {}
-  }
-
-  async function cancelMatchEndNotification() {
-    const ln = getLocalNotificationsPlugin();
-    if (!ln || typeof ln.cancel !== 'function') return;
-    try {
-      await ln.cancel({ notifications: [{ id: MATCH_END_NOTIF_ID }] });
     } catch (e) {}
   }
 
@@ -1619,7 +1565,6 @@
     timerEndTimestamp = null;
     if (stopNative) {
       nativeTimerStop();
-      cancelMatchEndNotification();
     }
   }
 
@@ -1640,7 +1585,6 @@
     timerRunning = true;
     timerEndTimestamp = Date.now() + timerRemainingSec * 1000;
     nativeTimerStart(timerEndTimestamp, activeMatchLabel, whistleEnabled);
-    scheduleMatchEndNotification(timerEndTimestamp, activeMatchLabel);
 
     if (activeMatchId != null) {
       setMatchStatus(activeMatchId, 'live');
@@ -1746,11 +1690,13 @@
 
       const mt = getMatchTimerPlugin();
       if (mt && typeof mt.addListener === 'function') {
-        mt.addListener('matchTimerFinished', () => {
-          if (timerRunning || activeMatchId != null) {
-            completeRunningMatch(false);
-          }
-        });
+        try {
+          mt.addListener('matchTimerFinished', () => {
+            if (timerRunning || activeMatchId != null) {
+              completeRunningMatch(false);
+            }
+          });
+        } catch (e) {}
       }
 
       document.addEventListener('visibilitychange', () => {
