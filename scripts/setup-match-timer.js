@@ -34,9 +34,8 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
-import android.media.RingtoneManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -50,7 +49,7 @@ import java.util.Locale;
 
 public class MatchTimerService extends Service {
 
-    public static final String CHANNEL_ID = "match_timer_channel_v2";
+    public static final String CHANNEL_ID = "match_timer_channel_v3";
     public static final int NOTIFICATION_ID = 9001;
     public static final int ALARM_REQUEST_CODE = 9002;
     public static final int EXACT_REQUEST_CODE = 9003;
@@ -69,7 +68,6 @@ public class MatchTimerService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean whistleEnabled = true;
-    private MediaPlayer mediaPlayer = null;
     private PowerManager.WakeLock runWakeLock = null;
     private PowerManager.WakeLock alertWakeLock = null;
     private boolean finishedTriggered = false;
@@ -114,11 +112,14 @@ public class MatchTimerService extends Service {
             currentLabel = label;
             isRunning = true;
 
-            long durationMs = Math.max(1000L, endTime - now) + 15000L;
+            long durationMs = Math.max(1000L, endTime - now) + 20000L;
             acquireRunWakeLock(durationMs);
 
             long initialLeft = currentEndTimeMs - System.currentTimeMillis();
-            startForeground(NOTIFICATION_ID, buildNotification(initialLeft));
+            try {
+                startForeground(NOTIFICATION_ID, buildNotification(initialLeft));
+            } catch (Exception ignored) {}
+
             scheduleExactAlarm(endTime, label, whistleEnabled);
 
             handler.removeCallbacks(tickRunnable);
@@ -223,12 +224,13 @@ public class MatchTimerService extends Service {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm == null) return;
             if (alertWakeLock == null) {
-                alertWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, getPackageName() + ":MatchTimerAlert");
+                alertWakeLock = pm.newWakeLock(
+                    PowerManager.FULL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
+                    getPackageName() + ":MatchTimerAlert"
+                );
                 alertWakeLock.setReferenceCounted(false);
             }
-            if (!alertWakeLock.isHeld()) {
-                alertWakeLock.acquire(20000L);
-            }
+            alertWakeLock.acquire(10000L);
         } catch (Exception ignored) {}
     }
 
@@ -238,16 +240,6 @@ public class MatchTimerService extends Service {
                 alertWakeLock.release();
             }
         } catch (Exception ignored) {}
-    }
-
-    private void stopMediaPlayer() {
-        try {
-            if (mediaPlayer != null) mediaPlayer.stop();
-        } catch (Exception ignored) {}
-        try {
-            if (mediaPlayer != null) mediaPlayer.release();
-        } catch (Exception ignored) {}
-        mediaPlayer = null;
     }
 
     private void onTimerFinished() {
@@ -266,6 +258,7 @@ public class MatchTimerService extends Service {
 
         updateFinishedNotification();
         MatchTimerPlugin.notifyTimerFinished(currentLabel);
+        handler.postDelayed(this::releaseAlertWakeLock, 6000L);
     }
 
     private void stopTimerService() {
@@ -275,7 +268,6 @@ public class MatchTimerService extends Service {
         isRunning = false;
         currentEndTimeMs = 0L;
         finishedTriggered = false;
-        stopMediaPlayer();
         releaseAlertWakeLock();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -297,7 +289,7 @@ public class MatchTimerService extends Service {
                 vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             }
             if (vibrator != null && vibrator.hasVibrator()) {
-                long[] pattern = new long[]{0, 500, 220, 500, 220, 650};
+                long[] pattern = new long[]{0, 450, 200, 450, 200, 600};
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
                 } else {
@@ -306,33 +298,21 @@ public class MatchTimerService extends Service {
             }
         } catch (Exception ignored) {}
 
-        try {
-            stopMediaPlayer();
-            android.net.Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (uri != null) {
-                MediaPlayer mp = new MediaPlayer();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    mp.setAudioAttributes(
-                        new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    );
+        new Thread(() -> {
+            ToneGenerator tg = null;
+            try {
+                tg = new ToneGenerator(AudioManager.STREAM_ALARM, 95);
+                for (int i = 0; i < 3; i++) {
+                    tg.startTone(ToneGenerator.TONE_SUP_PIP, 320);
+                    Thread.sleep(480);
                 }
-                mp.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
-                mp.setDataSource(getApplicationContext(), uri);
-                mp.setLooping(false);
-                mp.setOnCompletionListener(player -> {
-                    stopMediaPlayer();
-                    releaseAlertWakeLock();
-                });
-                mp.prepare();
-                mp.start();
-                mediaPlayer = mp;
+            } catch (Exception ignored) {
+            } finally {
+                try {
+                    if (tg != null) tg.release();
+                } catch (Exception ignored) {}
             }
-        } catch (Exception ignored) {}
+        }).start();
     }
 
     private void updateFinishedNotification() {
@@ -341,13 +321,25 @@ public class MatchTimerService extends Service {
         String title = (currentLabel != null && !currentLabel.isEmpty())
             ? ("Матч окончен: " + currentLabel)
             : "Матч окончен";
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int pendingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 2, openIntent, pendingFlags);
+
         Notification notif = new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText("Время вышло • 00:00")
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, true)
+            .setAutoCancel(true)
             .setOngoing(false)
             .setOnlyAlertOnce(false)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .build();
         nm.notify(NOTIFICATION_ID, notif);
     }
@@ -393,8 +385,8 @@ public class MatchTimerService extends Service {
                 "Таймер матча",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            channel.setDescription("Отсчёт времени активного матча в фоне");
-            channel.setShowBadge(false);
+            channel.setDescription("Отсчёт времени активного матча в фоне и сигнал окончания");
+            channel.setShowBadge(true);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
                 nm.createNotificationChannel(channel);
@@ -408,7 +400,6 @@ public class MatchTimerService extends Service {
         cancelExactAlarm();
         releaseRunWakeLock();
         isRunning = false;
-        stopMediaPlayer();
         releaseAlertWakeLock();
         super.onDestroy();
     }
@@ -423,22 +414,28 @@ public class MatchTimerService extends Service {
 const pluginJavaCode = `package ${packageName};
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Build;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
-@CapacitorPlugin(name = "MatchTimer")
+@CapacitorPlugin(
+    name = "MatchTimer",
+    permissions = {
+        @Permission(
+            alias = "notifications",
+            strings = { Manifest.permission.POST_NOTIFICATIONS }
+        )
+    }
+)
 public class MatchTimerPlugin extends Plugin {
 
-    private static final int REQUEST_POST_NOTIFICATIONS = 9010;
     private static volatile MatchTimerPlugin instance = null;
 
     public static void notifyTimerFinished(String label) {
@@ -455,41 +452,7 @@ public class MatchTimerPlugin extends Plugin {
         instance = this;
     }
 
-    private void ensureNotificationPermission() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                boolean granted = ContextCompat.checkSelfPermission(
-                    getContext(),
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED;
-                if (!granted) {
-                    Activity act = getActivity();
-                    if (act != null) {
-                        ActivityCompat.requestPermissions(
-                            act,
-                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                            REQUEST_POST_NOTIFICATIONS
-                        );
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-    }
-
-    @PluginMethod
-    public void start(PluginCall call) {
-        ensureNotificationPermission();
-
-        long endTimeMs = call.getLong("endTimeMs", 0L);
-        String label = call.getString("label", "");
-        Boolean whistleObj = call.getBoolean("whistle", true);
-        boolean whistle = whistleObj != null ? whistleObj : true;
-
-        if (endTimeMs <= System.currentTimeMillis()) {
-            call.reject("endTimeMs должен быть в будущем");
-            return;
-        }
-
+    private void launchService(long endTimeMs, String label, boolean whistle) {
         Intent intent = new Intent(getContext(), MatchTimerService.class);
         intent.setAction(MatchTimerService.ACTION_START);
         intent.putExtra(MatchTimerService.EXTRA_END_TIME_MS, endTimeMs);
@@ -501,7 +464,42 @@ public class MatchTimerPlugin extends Plugin {
         } else {
             getContext().startService(intent);
         }
+    }
 
+    @PermissionCallback
+    private void notificationsPermsCallback(PluginCall call) {
+        long endTimeMs = call.getLong("endTimeMs", 0L);
+        String label = call.getString("label", "");
+        Boolean whistleObj = call.getBoolean("whistle", true);
+        boolean whistle = whistleObj != null ? whistleObj : true;
+
+        if (endTimeMs > System.currentTimeMillis()) {
+            launchService(endTimeMs, label, whistle);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void start(PluginCall call) {
+        long endTimeMs = call.getLong("endTimeMs", 0L);
+        String label = call.getString("label", "");
+        Boolean whistleObj = call.getBoolean("whistle", true);
+        boolean whistle = whistleObj != null ? whistleObj : true;
+
+        if (endTimeMs <= System.currentTimeMillis()) {
+            call.reject("endTimeMs должен быть в будущем");
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            PermissionState state = getPermissionState("notifications");
+            if (state != PermissionState.GRANTED) {
+                requestPermissionForAlias("notifications", call, "notificationsPermsCallback");
+                return;
+            }
+        }
+
+        launchService(endTimeMs, label, whistle);
         call.resolve();
     }
 
