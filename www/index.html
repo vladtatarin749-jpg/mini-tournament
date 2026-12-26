@@ -1078,8 +1078,11 @@
       </div>
 
       <div class="timer-display" id="timerDisplay">07:00</div>
-      <div id="timerStatusText" style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:12px;">
+      <div id="timerStatusText" style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:6px;">
         Готов к запуску
+      </div>
+      <div id="nativeTimerDiag" style="text-align:center; font-size:11px; color:var(--muted); margin-bottom:12px;">
+        MatchTimer: проверка...
       </div>
 
       <div class="timer-controls">
@@ -1262,6 +1265,13 @@
   let audioCtx = null;
   let activeMatchId = null;
   let activeMatchLabel = '';
+  let lastNativeDiag = 'MatchTimer: WEB-only';
+
+  function setNativeDiag(text) {
+    lastNativeDiag = text;
+    const el = document.getElementById('nativeTimerDiag');
+    if (el) el.textContent = text;
+  }
 
   function getMatchTimerPlugin() {
     try {
@@ -1277,15 +1287,28 @@
 
   function nativeTimerStart(endTimeMs, label, whistle) {
     const mt = getMatchTimerPlugin();
-    if (!mt || typeof mt.start !== 'function') return;
+    if (!mt || typeof mt.start !== 'function') {
+      setNativeDiag('MatchTimer: плагин не найден (WEB)');
+      return;
+    }
     try {
+      setNativeDiag('MatchTimer: запуск...');
       const p = mt.start({
         endTimeMs: Number(endTimeMs),
         label: String(label || ''),
         whistle: Boolean(whistle)
       });
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch (e) {}
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          setNativeDiag('MatchTimer: активен');
+          syncWithNativeTimerStatus();
+        }).catch((err) => {
+          setNativeDiag('MatchTimer ERR: ' + (err && err.message ? err.message : 'start'));
+        });
+      }
+    } catch (e) {
+      setNativeDiag('MatchTimer ERR: ' + (e && e.message ? e.message : 'exception'));
+    }
   }
 
   function nativeTimerStop() {
@@ -1293,16 +1316,23 @@
     if (!mt || typeof mt.stop !== 'function') return;
     try {
       const p = mt.stop();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      if (p && typeof p.then === 'function') {
+        p.then(() => setNativeDiag('MatchTimer: остановлен')).catch(() => {});
+      }
     } catch (e) {}
   }
 
   async function syncWithNativeTimerStatus() {
     const mt = getMatchTimerPlugin();
-    if (!mt || typeof mt.status !== 'function') return;
+    if (!mt || typeof mt.status !== 'function') {
+      setNativeDiag('MatchTimer: плагин не найден (WEB)');
+      return;
+    }
     try {
       const st = await mt.status();
       if (!st) return;
+      const errStr = st.lastError ? ` | err: ${st.lastError}` : '';
+      setNativeDiag(`MatchTimer: ${st.running ? 'RUN' : 'IDLE'}${errStr}`);
       const endMs = Number(st.endTimeMs || 0);
       if (st.running && endMs > Date.now()) {
         timerRunning = true;
@@ -1316,9 +1346,11 @@
         }
         updateTimerUI();
       } else if (timerRunning && (!st.running || !endMs || endMs <= Date.now())) {
-        completeRunningMatch(false);
+        completeRunningMatch(true);
       }
-    } catch (e) {}
+    } catch (e) {
+      setNativeDiag('MatchTimer status ERR');
+    }
   }
 
   function normalizeMatchStatus(m) {
@@ -1530,6 +1562,7 @@
       startPauseBtn.textContent = timerRunning ? '⏸ Пауза' : '▶ Старт';
     }
 
+    setNativeDiag(lastNativeDiag);
     syncMatchCardTimerBadge();
   }
 
@@ -1694,14 +1727,20 @@
       updateTimerUI();
 
       const mt = getMatchTimerPlugin();
-      if (mt && typeof mt.addListener === 'function') {
-        try {
-          mt.addListener('matchTimerFinished', () => {
-            if (timerRunning || activeMatchId != null) {
-              completeRunningMatch(false);
-            }
-          });
-        } catch (e) {}
+      if (mt) {
+        setNativeDiag('MatchTimer: подключён');
+        if (typeof mt.addListener === 'function') {
+          try {
+            mt.addListener('matchTimerFinished', () => {
+              if (timerRunning || activeMatchId != null) {
+                completeRunningMatch(true);
+              }
+            });
+          } catch (e) {}
+        }
+        syncWithNativeTimerStatus();
+      } else {
+        setNativeDiag('MatchTimer: плагин не найден (WEB)');
       }
 
       document.addEventListener('visibilitychange', () => {
@@ -1773,6 +1812,7 @@
     if (view === 'matches') {
       renderMatchesScreen();
     } else if (view === 'timer') {
+      syncWithNativeTimerStatus();
       updateTimerUI();
     } else if (view === 'teams') {
       renderLiveTeamInputs();
