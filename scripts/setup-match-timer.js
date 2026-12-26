@@ -19,6 +19,7 @@ if (!mainActivityPath) {
   throw new Error("MainActivity не найден");
 }
 
+const isJava = mainActivityPath.endsWith(".java");
 const pkgDir = path.dirname(mainActivityPath);
 let mainSrc = fs.readFileSync(mainActivityPath, "utf8");
 const pkgMatch = mainSrc.match(/package\s+([a-zA-Z0-9_.]+)/);
@@ -538,26 +539,52 @@ class MatchTimerPlugin : Plugin() {
 fs.writeFileSync(path.join(pkgDir, "MatchTimerService.kt"), serviceCode, "utf8");
 fs.writeFileSync(path.join(pkgDir, "MatchTimerPlugin.kt"), pluginCode, "utf8");
 
-if (!mainSrc.includes("registerPlugin(MatchTimerPlugin::class.java)")) {
-  const onCreateMatch = mainSrc.match(/(?:override\s+)?fun\s+onCreate\s*\([^)]*\)\s*(?::[^{]+)?\{/);
-  if (onCreateMatch) {
-    mainSrc = mainSrc.replace(
-      onCreateMatch[0],
-      `${onCreateMatch[0]}\n        registerPlugin(MatchTimerPlugin::class.java)`
-    );
-  } else {
-    const lastBrace = mainSrc.lastIndexOf("}");
-    if (lastBrace !== -1) {
-      mainSrc =
-        mainSrc.slice(0, lastBrace) +
-        "\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n" +
-        "        super.onCreate(savedInstanceState)\n" +
-        "        registerPlugin(MatchTimerPlugin::class.java)\n" +
-        "    }\n}\n";
+if (isJava) {
+  const javaCall = "registerPlugin(MatchTimerPlugin.class);";
+  if (!mainSrc.includes(javaCall)) {
+    const onCreateJava = mainSrc.match(/(?:@\s*Override\s*)?protected\s+void\s+onCreate\s*\([^)]*\)\s*\{/);
+    if (onCreateJava) {
+      mainSrc = mainSrc.replace(
+        onCreateJava[0],
+        `${onCreateJava[0]}\n        ${javaCall}`
+      );
+    } else {
+      const lastBrace = mainSrc.lastIndexOf("}");
+      if (lastBrace !== -1) {
+        mainSrc =
+          mainSrc.slice(0, lastBrace) +
+          "\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n" +
+          "        super.onCreate(savedInstanceState);\n" +
+          `        ${javaCall}\n` +
+          "    }\n}\n";
+      }
     }
+    fs.writeFileSync(mainActivityPath, mainSrc, "utf8");
+    console.log("MainActivity updated (Java):", mainActivityPath);
   }
-  fs.writeFileSync(mainActivityPath, mainSrc, "utf8");
-  console.log("MainActivity updated:", mainActivityPath);
+} else {
+  const ktCall = "registerPlugin(MatchTimerPlugin::class.java)";
+  if (!mainSrc.includes(ktCall)) {
+    const onCreateMatch = mainSrc.match(/(?:override\s+)?fun\s+onCreate\s*\([^)]*\)\s*(?::[^{]+)?\{/);
+    if (onCreateMatch) {
+      mainSrc = mainSrc.replace(
+        onCreateMatch[0],
+        `${onCreateMatch[0]}\n        ${ktCall}`
+      );
+    } else {
+      const lastBrace = mainSrc.lastIndexOf("}");
+      if (lastBrace !== -1) {
+        mainSrc =
+          mainSrc.slice(0, lastBrace) +
+          "\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n" +
+          "        super.onCreate(savedInstanceState)\n" +
+          `        ${ktCall}\n` +
+          "    }\n}\n";
+      }
+    }
+    fs.writeFileSync(mainActivityPath, mainSrc, "utf8");
+    console.log("MainActivity updated (Kotlin):", mainActivityPath);
+  }
 }
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
