@@ -34,10 +34,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
-import android.media.RingtoneManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -49,57 +45,32 @@ import androidx.core.app.NotificationCompat;
 
 public class MatchTimerAlarmReceiver extends BroadcastReceiver {
 
-    public static final String CHANNEL_ID = "match_timer_alarm_channel";
-    public static final int DONE_NOTIFICATION_ID = 9099;
-
     @Override
     public void onReceive(Context context, Intent intent) {
         String label = intent != null ? intent.getStringExtra(MatchTimerService.EXTRA_LABEL) : "";
-        boolean whistle = intent == null || intent.getBooleanExtra(MatchTimerService.EXTRA_WHISTLE, true);
+        if (label == null) label = "";
 
         MatchTimerService.isRunning = false;
+        MatchTimerService.isFinished = true;
         MatchTimerService.currentEndTimeMs = 0L;
+        if (!label.isEmpty()) {
+            MatchTimerService.currentLabel = label;
+        }
 
         PowerManager.WakeLock wakeLock = null;
         try {
             PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
                 wakeLock = pm.newWakeLock(
-                    PowerManager.FULL_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.ON_AFTER_RELEASE,
-                    context.getPackageName() + ":MatchTimerReceiverWake"
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    context.getPackageName() + ":MatchTimerFinishLock"
                 );
-                wakeLock.acquire(15000L);
+                wakeLock.acquire(5000L);
             }
         } catch (Exception e) {
             MatchTimerService.lastError = "wakeLock: " + e.getMessage();
         }
 
-        if (whistle) {
-            playAlert(context);
-        }
-
-        showFinishedNotification(context, label);
-        MatchTimerPlugin.notifyTimerFinished(label != null ? label : "");
-
-        try {
-            Intent stopSvc = new Intent(context, MatchTimerService.class);
-            stopSvc.setAction(MatchTimerService.ACTION_STOP);
-            context.startService(stopSvc);
-        } catch (Exception e) {
-            MatchTimerService.lastError = "stopSvc: " + e.getMessage();
-        }
-
-        if (wakeLock != null) {
-            PowerManager.WakeLock finalWl = wakeLock;
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    if (finalWl.isHeld()) finalWl.release();
-                } catch (Exception ignored) {}
-            }, 8000L);
-        }
-    }
-
-    private void playAlert(Context context) {
         try {
             Vibrator vibrator = null;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -109,7 +80,7 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
             }
             if (vibrator != null && vibrator.hasVibrator()) {
-                long[] pattern = new long[]{0, 500, 220, 500, 220, 650};
+                long[] pattern = new long[]{0, 350, 180, 350, 180, 500};
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
                 } else {
@@ -120,31 +91,29 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
             MatchTimerService.lastError = "vibrator: " + e.getMessage();
         }
 
+        showFinishedNotification(context, label);
+        MatchTimerPlugin.notifyTimerFinished(label);
+
         try {
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-            if (uri != null) {
-                MediaPlayer mp = new MediaPlayer();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    mp.setAudioAttributes(
-                        new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    );
-                }
-                mp.setWakeMode(context.getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
-                mp.setDataSource(context.getApplicationContext(), uri);
-                mp.setLooping(false);
-                mp.setOnCompletionListener(player -> {
-                    try { player.release(); } catch (Exception ignored) {}
-                });
-                mp.prepare();
-                mp.start();
+            Intent doneSvc = new Intent(context, MatchTimerService.class);
+            doneSvc.setAction(MatchTimerService.ACTION_FINISH);
+            doneSvc.putExtra(MatchTimerService.EXTRA_LABEL, label);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(doneSvc);
+            } else {
+                context.startService(doneSvc);
             }
         } catch (Exception e) {
-            MatchTimerService.lastError = "mediaPlayer: " + e.getMessage();
+            MatchTimerService.lastError = "doneSvc: " + e.getMessage();
+        }
+
+        if (wakeLock != null) {
+            PowerManager.WakeLock finalWl = wakeLock;
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    if (finalWl.isHeld()) finalWl.release();
+                } catch (Exception ignored) {}
+            }, 3000L);
         }
     }
 
@@ -155,11 +124,11 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel ch = new NotificationChannel(
-                    CHANNEL_ID,
-                    "Сигнал окончания матча",
-                    NotificationManager.IMPORTANCE_HIGH
+                    MatchTimerService.CHANNEL_ID,
+                    "Таймер матча",
+                    NotificationManager.IMPORTANCE_DEFAULT
                 );
-                ch.setDescription("Уведомление и сигнал по завершении таймера матча");
+                ch.setDescription("Отсчёт и завершение времени матча");
                 ch.setShowBadge(true);
                 nm.createNotificationChannel(ch);
             }
@@ -175,17 +144,17 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 ? ("Матч окончен: " + label)
                 : "Матч окончен";
 
-            Notification notif = new NotificationCompat.Builder(context, CHANNEL_ID)
+            Notification notif = new NotificationCompat.Builder(context, MatchTimerService.CHANNEL_ID)
                 .setContentTitle(title)
                 .setContentText("Время вышло • 00:00")
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentIntent(pi)
-                .setFullScreenIntent(pi, true)
+                .setOngoing(false)
                 .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build();
-            nm.notify(DONE_NOTIFICATION_ID, notif);
+            nm.notify(MatchTimerService.NOTIFICATION_ID, notif);
         } catch (Exception e) {
             MatchTimerService.lastError = "doneNotif: " + e.getMessage();
         }
@@ -217,6 +186,7 @@ public class MatchTimerService extends Service {
     public static final int ALARM_REQUEST_CODE = 9002;
 
     public static final String ACTION_START = "ACTION_START";
+    public static final String ACTION_FINISH = "ACTION_FINISH";
     public static final String ACTION_STOP = "ACTION_STOP";
 
     public static final String EXTRA_END_TIME_MS = "EXTRA_END_TIME_MS";
@@ -224,6 +194,7 @@ public class MatchTimerService extends Service {
     public static final String EXTRA_WHISTLE = "EXTRA_WHISTLE";
 
     public static volatile boolean isRunning = false;
+    public static volatile boolean isFinished = false;
     public static volatile long currentEndTimeMs = 0L;
     public static volatile String currentLabel = "";
     public static volatile String lastError = "";
@@ -238,10 +209,11 @@ public class MatchTimerService extends Service {
             long leftMs = currentEndTimeMs - System.currentTimeMillis();
             if (leftMs <= 0L) {
                 isRunning = false;
+                isFinished = true;
                 currentEndTimeMs = 0L;
-                stopSelf();
+                updateFinishedNotification();
             } else {
-                updateNotification(leftMs);
+                updateRunningNotification(leftMs);
                 handler.postDelayed(this, 1000L);
             }
         }
@@ -272,10 +244,11 @@ public class MatchTimerService extends Service {
             currentEndTimeMs = endTime;
             currentLabel = label;
             isRunning = true;
+            isFinished = false;
             lastError = "";
 
             long initialLeft = currentEndTimeMs - System.currentTimeMillis();
-            Notification notif = buildNotification(initialLeft);
+            Notification notif = buildRunningNotification(initialLeft);
             try {
                 startForeground(NOTIFICATION_ID, notif);
             } catch (Exception e) {
@@ -297,6 +270,25 @@ public class MatchTimerService extends Service {
 
             handler.removeCallbacks(tickRunnable);
             handler.postDelayed(tickRunnable, 1000L);
+        } else if (ACTION_FINISH.equals(action)) {
+            String label = intent.getStringExtra(EXTRA_LABEL);
+            if (label != null && !label.isEmpty()) {
+                currentLabel = label;
+            }
+            isRunning = false;
+            isFinished = true;
+            currentEndTimeMs = 0L;
+            handler.removeCallbacks(tickRunnable);
+            Notification doneNotif = buildFinishedNotification();
+            try {
+                startForeground(NOTIFICATION_ID, doneNotif);
+            } catch (Exception ignored) {}
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.notify(NOTIFICATION_ID, doneNotif);
+                }
+            } catch (Exception ignored) {}
         } else {
             stopTimerService();
         }
@@ -323,17 +315,6 @@ public class MatchTimerService extends Service {
             am.cancel(pi);
 
             boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                Intent showIntent = new Intent(this, MainActivity.class);
-                showIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                int showFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                    ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
-                    : PendingIntent.FLAG_UPDATE_CURRENT;
-                PendingIntent showPi = PendingIntent.getActivity(this, 1, showIntent, showFlags);
-                AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(endTimeMs, showPi);
-                am.setAlarmClock(info, pi);
-            }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 if (canExact) {
@@ -363,12 +344,12 @@ public class MatchTimerService extends Service {
         handler.removeCallbacks(tickRunnable);
         cancelAlarmReceiver();
         isRunning = false;
+        isFinished = false;
         currentEndTimeMs = 0L;
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
                 nm.cancel(NOTIFICATION_ID);
-                nm.cancel(MatchTimerAlarmReceiver.DONE_NOTIFICATION_ID);
             }
         } catch (Exception ignored) {}
         try {
@@ -381,16 +362,25 @@ public class MatchTimerService extends Service {
         stopSelf();
     }
 
-    private void updateNotification(long leftMs) {
+    private void updateRunningNotification(long leftMs) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
-                nm.notify(NOTIFICATION_ID, buildNotification(leftMs));
+                nm.notify(NOTIFICATION_ID, buildRunningNotification(leftMs));
             }
         } catch (Exception ignored) {}
     }
 
-    private Notification buildNotification(long leftMs) {
+    private void updateFinishedNotification() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIFICATION_ID, buildFinishedNotification());
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private Notification buildRunningNotification(long leftMs) {
         long totalSec = Math.max(0L, (leftMs + 999L) / 1000L);
         long mm = totalSec / 60L;
         long ss = totalSec % 60L;
@@ -418,6 +408,30 @@ public class MatchTimerService extends Service {
             .build();
     }
 
+    private Notification buildFinishedNotification() {
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int pendingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? (PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, openIntent, pendingFlags);
+
+        String title = (currentLabel != null && !currentLabel.isEmpty())
+            ? ("Матч окончен: " + currentLabel)
+            : "Матч окончен";
+
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText("Время вышло • 00:00")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentIntent(pendingIntent)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build();
+    }
+
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
@@ -425,7 +439,7 @@ public class MatchTimerService extends Service {
                 "Таймер матча",
                 NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription("Отсчёт времени активного матча в фоне");
+            channel.setDescription("Отсчёт и завершение времени матча");
             channel.setShowBadge(true);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) {
@@ -552,6 +566,7 @@ public class MatchTimerPlugin extends Plugin {
     public void status(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("running", MatchTimerService.isRunning);
+        ret.put("finished", MatchTimerService.isFinished);
         ret.put("endTimeMs", MatchTimerService.currentEndTimeMs);
         ret.put("label", MatchTimerService.currentLabel);
         ret.put("lastError", MatchTimerService.lastError);
