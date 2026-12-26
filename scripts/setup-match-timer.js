@@ -538,15 +538,26 @@ class MatchTimerPlugin : Plugin() {
 fs.writeFileSync(path.join(pkgDir, "MatchTimerService.kt"), serviceCode, "utf8");
 fs.writeFileSync(path.join(pkgDir, "MatchTimerPlugin.kt"), pluginCode, "utf8");
 
-if (!mainSrc.includes("MatchTimerPlugin")) {
-  const onCreateRegex = /fun\s+onCreate\s*\([^)]*\)\s*(?::[^{]+)?\{/;
-  if (onCreateRegex.test(mainSrc)) {
+if (!mainSrc.includes("registerPlugin(MatchTimerPlugin::class.java)")) {
+  const onCreateMatch = mainSrc.match(/(?:override\s+)?fun\s+onCreate\s*\([^)]*\)\s*(?::[^{]+)?\{/);
+  if (onCreateMatch) {
     mainSrc = mainSrc.replace(
-      onCreateRegex,
-      match => `${match}\n        registerPlugin(MatchTimerPlugin::class.java)`
+      onCreateMatch[0],
+      `${onCreateMatch[0]}\n        registerPlugin(MatchTimerPlugin::class.java)`
     );
+  } else {
+    const lastBrace = mainSrc.lastIndexOf("}");
+    if (lastBrace !== -1) {
+      mainSrc =
+        mainSrc.slice(0, lastBrace) +
+        "\n    override fun onCreate(savedInstanceState: android.os.Bundle?) {\n" +
+        "        super.onCreate(savedInstanceState)\n" +
+        "        registerPlugin(MatchTimerPlugin::class.java)\n" +
+        "    }\n}\n";
+    }
   }
   fs.writeFileSync(mainActivityPath, mainSrc, "utf8");
+  console.log("MainActivity updated:", mainActivityPath);
 }
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
