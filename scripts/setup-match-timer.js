@@ -49,7 +49,7 @@ import java.util.Locale;
 
 public class MatchTimerService extends Service {
 
-    public static final String CHANNEL_ID = "match_timer_channel_v4";
+    public static final String CHANNEL_ID = "match_timer_channel_v5";
     public static final int NOTIFICATION_ID = 9001;
     public static final int ALARM_REQUEST_CODE = 9002;
     public static final int EXACT_REQUEST_CODE = 9003;
@@ -118,17 +118,13 @@ public class MatchTimerService extends Service {
 
             long initialLeft = currentEndTimeMs - System.currentTimeMillis();
             Notification notif = buildNotification(initialLeft);
-            boolean fgStarted = false;
             try {
                 startForeground(NOTIFICATION_ID, notif);
-                fgStarted = true;
             } catch (Exception ignored) {}
 
-            if (!fgStarted) {
-                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm != null) {
-                    nm.notify(NOTIFICATION_ID, notif);
-                }
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTIFICATION_ID, notif);
             }
 
             scheduleExactAlarm(endTime, label, whistleEnabled);
@@ -349,12 +345,10 @@ public class MatchTimerService extends Service {
             .setContentText("Время вышло • 00:00")
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(pendingIntent)
-            .setFullScreenIntent(pendingIntent, true)
             .setAutoCancel(true)
             .setOngoing(false)
             .setOnlyAlertOnce(false)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build();
         nm.notify(NOTIFICATION_ID, notif);
     }
@@ -389,7 +383,7 @@ public class MatchTimerService extends Service {
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build();
     }
 
@@ -398,7 +392,7 @@ public class MatchTimerService extends Service {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
                 "Таймер матча",
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_DEFAULT
             );
             channel.setDescription("Отсчёт времени активного матча в фоне и сигнал окончания");
             channel.setShowBadge(true);
