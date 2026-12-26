@@ -403,8 +403,12 @@ class MatchTimerService : Service() {
 
 const pluginCode = `package ${packageName}
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -415,6 +419,8 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class MatchTimerPlugin : Plugin() {
 
     companion object {
+        private const val REQUEST_POST_NOTIFICATIONS = 9010
+
         @Volatile
         private var instance: MatchTimerPlugin? = null
 
@@ -432,8 +438,31 @@ class MatchTimerPlugin : Plugin() {
         instance = this
     }
 
+    private fun ensureNotificationPermission() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    val act = activity
+                    if (act != null) {
+                        ActivityCompat.requestPermissions(
+                            act,
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            REQUEST_POST_NOTIFICATIONS
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     @PluginMethod
     fun start(call: PluginCall) {
+        ensureNotificationPermission()
+
         val endTimeMs = call.getLong("endTimeMs") ?: 0L
         val label = call.getString("label") ?: ""
         val whistle = call.getBoolean("whistle", true) ?: true
@@ -496,6 +525,7 @@ if (!mainSrc.includes("MatchTimerPlugin")) {
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let xml = fs.readFileSync(manifestPath, "utf8");
 const perms = [
+  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
   '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
   '<uses-permission android:name="android.permission.VIBRATE" />',
