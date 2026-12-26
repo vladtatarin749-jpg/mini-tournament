@@ -43,15 +43,15 @@ jobs:
             }
           '
 
-      - name: Add MatchTimer Foreground Service and Plugin
-        run: node scripts/setup-match-timer.js
-
       - name: Generate Android icons
         run: |
           npx @capacitor/assets generate --android --assetPath assets --iconBackgroundColor '#0f172a' --iconBackgroundColorDark '#0f172a'
 
       - name: Sync web assets
         run: npx cap sync android
+
+      - name: Add MatchTimer Foreground Service and Plugin
+        run: node scripts/setup-match-timer.js
 
       - name: Build Debug APK
         run: |
