@@ -1561,7 +1561,7 @@
 
   function completeRunningMatch(playSound = true) {
     const finishedId = activeMatchId;
-    stopTimerInterval();
+    stopTimerInterval(false);
     timerRemainingSec = 0;
     if (finishedId != null) {
       setMatchStatus(finishedId, 'finished');
@@ -1587,15 +1587,17 @@
     }
   }
 
-  function stopTimerInterval() {
+  function stopTimerInterval(stopNative = true) {
     if (timerInterval) {
       clearInterval(timerInterval);
       timerInterval = null;
     }
     timerRunning = false;
     timerEndTimestamp = null;
-    nativeTimerStop();
-    cancelMatchEndNotification();
+    if (stopNative) {
+      nativeTimerStop();
+      cancelMatchEndNotification();
+    }
   }
 
   function startTimerForMatch(matchId = null, label = '') {
@@ -2623,7 +2625,7 @@
       a.played++;
       h.gf += m.homeScore;
       a.ga += m.awayScore;
-      a.gf += m.awayScore;
+      h.gf += m.awayScore;
       a.ga += m.homeScore;
 
       if (m.homeScore > m.awayScore) {
