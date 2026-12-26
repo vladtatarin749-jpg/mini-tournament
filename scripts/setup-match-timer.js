@@ -70,7 +70,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 );
                 wakeLock.acquire(15000L);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            MatchTimerService.lastError = "wakeLock: " + e.getMessage();
+        }
 
         if (whistle) {
             playAlert(context);
@@ -83,7 +85,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
             Intent stopSvc = new Intent(context, MatchTimerService.class);
             stopSvc.setAction(MatchTimerService.ACTION_STOP);
             context.startService(stopSvc);
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            MatchTimerService.lastError = "stopSvc: " + e.getMessage();
+        }
 
         if (wakeLock != null) {
             PowerManager.WakeLock finalWl = wakeLock;
@@ -112,7 +116,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                     vibrator.vibrate(pattern, -1);
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            MatchTimerService.lastError = "vibrator: " + e.getMessage();
+        }
 
         try {
             Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
@@ -137,7 +143,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 mp.prepare();
                 mp.start();
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            MatchTimerService.lastError = "mediaPlayer: " + e.getMessage();
+        }
     }
 
     private void showFinishedNotification(Context context, String label) {
@@ -178,7 +186,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .build();
             nm.notify(DONE_NOTIFICATION_ID, notif);
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            MatchTimerService.lastError = "doneNotif: " + e.getMessage();
+        }
     }
 }
 `;
@@ -269,7 +279,7 @@ public class MatchTimerService extends Service {
             try {
                 startForeground(NOTIFICATION_ID, notif);
             } catch (Exception e) {
-                lastError = e.getMessage() != null ? e.getMessage() : "startForeground error";
+                lastError = "startForeground: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             }
 
             try {
@@ -279,7 +289,7 @@ public class MatchTimerService extends Service {
                 }
             } catch (Exception e) {
                 if (lastError.isEmpty()) {
-                    lastError = e.getMessage() != null ? e.getMessage() : "notify error";
+                    lastError = "notify: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
                 }
             }
 
@@ -312,6 +322,8 @@ public class MatchTimerService extends Service {
             PendingIntent pi = buildReceiverPendingIntent(label, whistle);
             am.cancel(pi);
 
+            boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 Intent showIntent = new Intent(this, MainActivity.class);
                 showIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -321,13 +333,21 @@ public class MatchTimerService extends Service {
                 PendingIntent showPi = PendingIntent.getActivity(this, 1, showIntent, showFlags);
                 AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(endTimeMs, showPi);
                 am.setAlarmClock(info, pi);
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
+                }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                 am.setExact(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
             } else {
                 am.set(AlarmManager.RTC_WAKEUP, endTimeMs, pi);
             }
         } catch (Exception e) {
-            lastError = e.getMessage() != null ? e.getMessage() : "alarm error";
+            lastError = "alarm: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
         }
     }
 
