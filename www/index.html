@@ -1332,7 +1332,7 @@
       const st = await mt.status();
       if (!st) return;
       const errStr = st.lastError ? ` | err: ${st.lastError}` : '';
-      setNativeDiag(`MatchTimer: ${st.running ? 'RUN' : 'IDLE'}${errStr}`);
+      setNativeDiag(`MatchTimer: ${st.running ? 'RUN' : (st.finished ? 'DONE' : 'IDLE')}${errStr}`);
       const endMs = Number(st.endTimeMs || 0);
       if (st.running && endMs > Date.now()) {
         timerRunning = true;
@@ -1345,8 +1345,10 @@
           }, 250);
         }
         updateTimerUI();
-      } else if (timerRunning && (!st.running || !endMs || endMs <= Date.now())) {
-        completeRunningMatch(true);
+      } else if (st.finished || (timerRunning && (!st.running || !endMs || endMs <= Date.now()))) {
+        if (timerRunning || timerRemainingSec > 0 || activeMatchId != null) {
+          completeRunningMatch(true);
+        }
       }
     } catch (e) {
       setNativeDiag('MatchTimer status ERR');
