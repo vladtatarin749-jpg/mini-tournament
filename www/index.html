@@ -1095,8 +1095,8 @@
       <span class="label">🔊 Свисток судьи и Bluetooth-колонка</span>
       <div class="toggle-row">
         <div>
-          <div style="font-size:14px; font-weight:700;">Свисток на старт (1) и конец матча (3)</div>
-          <div style="font-size:12px; color:var(--muted);">Звук пойдёт на подключённую колонку/наушники</div>
+          <div style="font-size:14px; font-weight:700;">Свисток на старт и конец матча</div>
+          <div style="font-size:12px; color:var(--muted);">Файлы whistle-start.mp3 и whistle-end.mp3 на колонку/наушники</div>
         </div>
         <button type="button" class="pill-btn active" id="whistleToggleBtn" style="flex:0 0 auto; min-width:92px;">ВКЛ</button>
       </div>
@@ -1262,12 +1262,40 @@
   let timerEndTimestamp = null;
   let timerInterval = null;
   let whistleEnabled = true;
-  let audioCtx = null;
   let activeMatchId = null;
   let activeMatchLabel = '';
   let activeSessionEndMs = null;
   let lastWhistledSessionEndMs = null;
   let lastNativeDiag = 'MatchTimer: WEB-only';
+
+  const whistlePlayers = {
+    start: null,
+    end: null
+  };
+
+  function getWhistlePlayer(kind) {
+    const src = kind === 'end' ? './whistle-end.mp3' : './whistle-start.mp3';
+    if (!whistlePlayers[kind]) {
+      const audio = new Audio(src);
+      audio.preload = 'auto';
+      whistlePlayers[kind] = audio;
+    }
+    return whistlePlayers[kind];
+  }
+
+  function playRefereeWhistle(pattern = 'start') {
+    if (!whistleEnabled) return;
+    const kind = pattern === 'end' ? 'end' : 'start';
+    try {
+      const audio = getWhistlePlayer(kind);
+      audio.pause();
+      audio.currentTime = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    } catch (e) {}
+  }
 
   function setNativeDiag(text) {
     lastNativeDiag = text;
@@ -1284,6 +1312,13 @@
         : null;
     } catch (e) {
       return null;
+    }
+  }
+
+  function markSessionWhistledByNative(endMs) {
+    const key = Number(endMs || activeSessionEndMs || 0);
+    if (key > 0) {
+      lastWhistledSessionEndMs = key;
     }
   }
 
@@ -1335,6 +1370,12 @@
       if (!st) return;
       const errStr = st.lastError ? ` | err: ${st.lastError}` : '';
       setNativeDiag(`MatchTimer: ${st.running ? 'RUN' : (st.finished ? 'DONE' : 'IDLE')}${errStr}`);
+
+      const nativeFinishedEndMs = Number(st.lastFinishedEndTimeMs || 0);
+      if (nativeFinishedEndMs > 0 && nativeFinishedEndMs === Number(activeSessionEndMs || 0)) {
+        markSessionWhistledByNative(nativeFinishedEndMs);
+      }
+
       const endMs = Number(st.endTimeMs || 0);
       if (st.running && endMs > Date.now()) {
         timerRunning = true;
@@ -1435,72 +1476,6 @@
     }
   }
 
-  function ensureAudioContext() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return null;
-      if (!audioCtx) {
-        audioCtx = new Ctx();
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-      return audioCtx;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function playSingleWhistle(startOffsetSec = 0, durationSec = 0.55) {
-    const ctx = ensureAudioContext();
-    if (!ctx) return;
-
-    try {
-      const now = ctx.currentTime + startOffsetSec;
-      const osc = ctx.createOscillator();
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      const mainGain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(2820, now);
-      osc.frequency.exponentialRampToValueAtTime(2680, now + durationSec);
-
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(38, now);
-      lfoGain.gain.setValueAtTime(95, now);
-
-      lfo.connect(lfoGain);
-      lfoGain.connect(osc.frequency);
-
-      mainGain.gain.setValueAtTime(0.001, now);
-      mainGain.gain.linearRampToValueAtTime(0.45, now + 0.03);
-      mainGain.gain.setValueAtTime(0.45, now + durationSec - 0.06);
-      mainGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-
-      osc.connect(mainGain);
-      mainGain.connect(ctx.destination);
-
-      osc.start(now);
-      lfo.start(now);
-      osc.stop(now + durationSec + 0.02);
-      lfo.stop(now + durationSec + 0.02);
-    } catch (e) {}
-  }
-
-  function playRefereeWhistle(pattern = 'start') {
-    if (!whistleEnabled) return;
-    if (pattern === 'start') {
-      playSingleWhistle(0, 0.55);
-    } else if (pattern === 'end') {
-      playSingleWhistle(0, 0.36);
-      playSingleWhistle(0.48, 0.36);
-      playSingleWhistle(0.96, 0.52);
-    } else {
-      playSingleWhistle(0, 0.5);
-    }
-  }
-
   function formatMMSS(sec) {
     const safe = Math.max(0, Math.floor(sec));
     const m = Math.floor(safe / 60);
@@ -1556,7 +1531,7 @@
       if (timerRunning) {
         statusEl.textContent = `⏱️ ${prefix}Идёт игра...`;
       } else if (timerRemainingSec === 0) {
-        statusEl.textContent = `🏁 ${prefix}Матч окончен (Сыгран • 3 свистка)`;
+        statusEl.textContent = `🏁 ${prefix}Матч окончен (Сыгран)`;
       } else if (timerRemainingSec < timerDurationSec) {
         statusEl.textContent = `⏸ ${prefix}На паузе`;
       } else {
@@ -1594,7 +1569,8 @@
     if (!timerRunning || !timerEndTimestamp) return;
     const leftMs = timerEndTimestamp - Date.now();
     if (leftMs <= 0) {
-      completeRunningMatch(playEndSoundWhenDone);
+      const alreadyPlayedInReceiver = Boolean(activeSessionEndMs && lastWhistledSessionEndMs === activeSessionEndMs);
+      completeRunningMatch(playEndSoundWhenDone && !alreadyPlayedInReceiver);
     } else {
       const nextSec = Math.ceil(leftMs / 1000);
       if (nextSec !== timerRemainingSec) {
@@ -1618,7 +1594,6 @@
   }
 
   function startTimerForMatch(matchId = null, label = '') {
-    ensureAudioContext();
     if (matchId != null) {
       activeMatchId = matchId;
     }
@@ -1648,7 +1623,6 @@
   }
 
   function toggleTimerStartPause() {
-    ensureAudioContext();
     if (timerRunning) {
       stopTimerInterval();
       updateTimerUI();
@@ -1660,7 +1634,6 @@
   }
 
   function toggleMatchDoubleTapTimer(matchId, matchTitle) {
-    ensureAudioContext();
     const isSameMatch = activeMatchId === matchId;
     activeMatchId = matchId;
     activeMatchLabel = matchTitle;
@@ -1743,11 +1716,11 @@
         setNativeDiag('MatchTimer: подключён');
         if (typeof mt.addListener === 'function') {
           try {
-            mt.addListener('matchTimerFinished', () => {
-              const sessionKey = activeSessionEndMs;
-              const alreadyPlayed = Boolean(sessionKey && lastWhistledSessionEndMs === sessionKey);
-              if (sessionKey) {
-                lastWhistledSessionEndMs = sessionKey;
+            mt.addListener('matchTimerFinished', (ev) => {
+              const evEnd = ev && ev.endTimeMs ? Number(ev.endTimeMs) : Number(activeSessionEndMs || 0);
+              const alreadyPlayed = Boolean(evEnd && lastWhistledSessionEndMs === evEnd);
+              if (evEnd) {
+                lastWhistledSessionEndMs = evEnd;
               }
               if (timerRunning || activeMatchId != null) {
                 completeRunningMatch(!alreadyPlayed);
@@ -1762,9 +1735,9 @@
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          ensureAudioContext();
-          syncWithNativeTimerStatus();
-          syncTimerWithClock(true);
+          syncWithNativeTimerStatus().then(() => {
+            syncTimerWithClock(true);
+          });
         }
       });
 
@@ -1919,8 +1892,7 @@
     });
 
     document.getElementById('testWhistleBtn').addEventListener('click', () => {
-      ensureAudioContext();
-      playSingleWhistle(0, 0.55);
+      playRefereeWhistle('start');
       showToast('📣 Тест свистка отправлен');
     });
 
