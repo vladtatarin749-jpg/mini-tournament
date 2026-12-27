@@ -47,7 +47,7 @@ for (const sPath of settingsCandidates) {
   }
 }
 
-// 2. build.gradle модуля wear
+// 2. build.gradle модуля wear (с выравниванием kotlin-stdlib)
 const wearBuildGradle = `plugins {
     id 'com.android.application'
 }
@@ -76,6 +76,14 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+configurations.all {
+    resolutionStrategy {
+        force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+        force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
     }
 }
 
