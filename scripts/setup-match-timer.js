@@ -226,16 +226,7 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel ch = new NotificationChannel(
-                    MatchTimerService.CHANNEL_ID,
-                    "Таймер матча",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                );
-                ch.setDescription("Отсчёт и завершение времени матча");
-                ch.setShowBadge(true);
-                nm.createNotificationChannel(ch);
-            }
+            MatchTimerService.ensureChannelCreated(nm);
 
             Intent openIntent = new Intent(context, MainActivity.class);
             openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -255,8 +246,9 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 .setContentIntent(pi)
                 .setOngoing(false)
                 .setAutoCancel(true)
+                .setSilent(true)
                 .setOnlyAlertOnce(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build();
             nm.notify(MatchTimerService.NOTIFICATION_ID, notif);
         } catch (Exception e) {
@@ -285,7 +277,7 @@ import java.util.Locale;
 
 public class MatchTimerService extends Service {
 
-    public static final String CHANNEL_ID = "match_timer_running_channel";
+    public static final String CHANNEL_ID = "match_timer_silent_channel_v2";
     public static final int NOTIFICATION_ID = 9001;
     public static final int ALARM_REQUEST_CODE = 9002;
 
@@ -322,6 +314,22 @@ public class MatchTimerService extends Service {
             }
         }
     };
+
+    public static void ensureChannelCreated(NotificationManager nm) {
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "Таймер матча (без звука уведомления)",
+                NotificationManager.IMPORTANCE_LOW
+            );
+            channel.setDescription("Тихий отсчёт времени матча в шторке без звука уведомления");
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.setShowBadge(false);
+            nm.createNotificationChannel(channel);
+        }
+    }
 
     @Override
     public void onCreate() {
@@ -507,8 +515,9 @@ public class MatchTimerService extends Service {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setSilent(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build();
     }
 
@@ -531,25 +540,15 @@ public class MatchTimerService extends Service {
             .setContentIntent(pendingIntent)
             .setOngoing(false)
             .setAutoCancel(true)
+            .setSilent(true)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .build();
     }
 
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                "Таймер матча",
-                NotificationManager.IMPORTANCE_DEFAULT
-            );
-            channel.setDescription("Отсчёт и завершение времени матча");
-            channel.setShowBadge(true);
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
-                nm.createNotificationChannel(channel);
-            }
-        }
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        ensureChannelCreated(nm);
     }
 
     @Override
