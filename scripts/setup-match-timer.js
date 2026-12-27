@@ -15,6 +15,27 @@ function findMainActivity(dir) {
   return null;
 }
 
+function copyWhistleRawAssets() {
+  const rawDir = "android/app/src/main/res/raw";
+  fs.mkdirSync(rawDir, { recursive: true });
+
+  const candidates = [
+    { src: "www/whistle-start.mp3", dst: path.join(rawDir, "whistle_start.mp3") },
+    { src: "www/whistle-end.mp3", dst: path.join(rawDir, "whistle_end.mp3") }
+  ];
+
+  for (const item of candidates) {
+    if (fs.existsSync(item.src)) {
+      fs.copyFileSync(item.src, item.dst);
+      console.log(`[MatchTimer] Copied ${item.src} -> ${item.dst}`);
+    } else {
+      console.warn(`[MatchTimer] WARNING: ${item.src} not found`);
+    }
+  }
+}
+
+copyWhistleRawAssets();
+
 const mainActivityPath = findMainActivity("android/app/src/main");
 if (!mainActivityPath) {
   throw new Error("MainActivity не найден в android/app/src/main");
@@ -28,16 +49,15 @@ const packageName = pkgMatch ? pkgMatch[1] : "com.minitournament.app";
 const receiverJavaCode = `package ${packageName};
 
 import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.AudioTrack;
+import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -58,10 +78,14 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
         String label = intent != null ? intent.getStringExtra(MatchTimerService.EXTRA_LABEL) : "";
         if (label == null) label = "";
         boolean whistle = intent == null || intent.getBooleanExtra(MatchTimerService.EXTRA_WHISTLE, true);
+        long endTimeMs = intent != null ? intent.getLongExtra(MatchTimerService.EXTRA_END_TIME_MS, 0L) : 0L;
 
         MatchTimerService.isRunning = false;
         MatchTimerService.isFinished = true;
         MatchTimerService.currentEndTimeMs = 0L;
+        if (endTimeMs > 0L) {
+            MatchTimerService.lastFinishedEndTimeMs = endTimeMs;
+        }
         if (!label.isEmpty()) {
             MatchTimerService.currentLabel = label;
         }
@@ -74,7 +98,7 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                     PowerManager.PARTIAL_WAKE_LOCK,
                     context.getPackageName() + ":MatchTimerFinishLock"
                 );
-                wakeLock.acquire(6000L);
+                wakeLock.acquire(8000L);
             }
         } catch (Exception e) {
             MatchTimerService.lastError = "wakeLock: " + e.getMessage();
@@ -101,11 +125,11 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
         }
 
         if (whistle) {
-            playTripleWhistleAsync();
+            playEndWhistleAsync(context.getApplicationContext());
         }
 
         showFinishedNotification(context, label);
-        MatchTimerPlugin.notifyTimerFinished(label);
+        MatchTimerPlugin.notifyTimerFinished(label, endTimeMs);
 
         try {
             Intent doneSvc = new Intent(context, MatchTimerService.class);
@@ -126,97 +150,69 @@ public class MatchTimerAlarmReceiver extends BroadcastReceiver {
                 try {
                     if (finalWl.isHeld()) finalWl.release();
                 } catch (Exception ignored) {}
-            }, 4000L);
+            }, 6000L);
         }
     }
 
-    private void playTripleWhistleAsync() {
+    private void playEndWhistleAsync(Context appCtx) {
         WHISTLE_EXECUTOR.execute(() -> {
+            MediaPlayer mp = null;
             try {
-                int sampleRate = 44100;
-                double[] blastDurations = new double[]{0.24, 0.24, 0.44};
-                double[] pauseDurations = new double[]{0.14, 0.14, 0.0};
-
-                double totalSec = 0.0;
-                for (int i = 0; i < blastDurations.length; i++) {
-                    totalSec += blastDurations[i] + pauseDurations[i];
+                int resId = appCtx.getResources().getIdentifier("whistle_end", "raw", appCtx.getPackageName());
+                if (resId == 0) {
+                    resId = appCtx.getResources().getIdentifier("whistle_start", "raw", appCtx.getPackageName());
                 }
-                int totalSamples = (int) Math.ceil(totalSec * sampleRate);
-                short[] pcm = new short[totalSamples];
-
-                double cursor = 0.0;
-                for (int b = 0; b < blastDurations.length; b++) {
-                    double dur = blastDurations[b];
-                    int startIdx = (int) (cursor * sampleRate);
-                    int count = (int) (dur * sampleRate);
-                    for (int i = 0; i < count && (startIdx + i) < totalSamples; i++) {
-                        double t = (double) i / sampleRate;
-                        double progress = t / dur;
-
-                        double env = 1.0;
-                        double attack = 0.015;
-                        double release = 0.035;
-                        if (t < attack) {
-                            env = t / attack;
-                        } else if (t > (dur - release)) {
-                            env = Math.max(0.0, (dur - t) / release);
-                        }
-
-                        double f1 = 2880.0 - 120.0 * progress;
-                        double f2 = f1 * 2.0;
-                        double wave = 0.85 * Math.sin(2.0 * Math.PI * f1 * t)
-                                    + 0.15 * Math.sin(2.0 * Math.PI * f2 * t);
-
-                        double sample = wave * env * 0.42;
-                        pcm[startIdx + i] = (short) (sample * Short.MAX_VALUE);
-                    }
-                    cursor += dur + pauseDurations[b];
+                if (resId == 0) {
+                    MatchTimerService.lastError = "whistle_end raw resource not found";
+                    return;
                 }
 
-                int minBuf = AudioTrack.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                );
-                int bufSize = Math.max(minBuf, pcm.length * 2);
-
-                AudioTrack track;
+                Uri uri = Uri.parse("android.resource://" + appCtx.getPackageName() + "/" + resId);
+                mp = new MediaPlayer();
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    track = new AudioTrack(
+                    mp.setAudioAttributes(
                         new AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build(),
-                        new AudioFormat.Builder()
-                            .setSampleRate(sampleRate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build(),
-                        bufSize,
-                        AudioTrack.MODE_STATIC,
-                        AudioManager.AUDIO_SESSION_ID_GENERATE
+                            .build()
                     );
                 } else {
-                    track = new AudioTrack(
-                        AudioManager.STREAM_MUSIC,
-                        sampleRate,
-                        AudioFormat.CHANNEL_OUT_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        bufSize,
-                        AudioTrack.MODE_STATIC
-                    );
+                    mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
                 }
+                mp.setDataSource(appCtx, uri);
+                mp.prepare();
 
-                track.write(pcm, 0, pcm.length);
-                track.play();
+                final Object doneLock = new Object();
+                final boolean[] finished = new boolean[]{false};
+                mp.setOnCompletionListener(player -> {
+                    synchronized (doneLock) {
+                        finished[0] = true;
+                        doneLock.notifyAll();
+                    }
+                });
+                mp.setOnErrorListener((player, what, extra) -> {
+                    MatchTimerService.lastError = "mediaPlayer err: " + what + "/" + extra;
+                    synchronized (doneLock) {
+                        finished[0] = true;
+                        doneLock.notifyAll();
+                    }
+                    return true;
+                });
 
-                long sleepMs = (long) (totalSec * 1000.0) + 180L;
-                Thread.sleep(sleepMs);
-
-                try { track.stop(); } catch (Exception ignored) {}
-                try { track.release(); } catch (Exception ignored) {}
+                mp.start();
+                long waitUntil = System.currentTimeMillis() + 6000L;
+                synchronized (doneLock) {
+                    while (!finished[0] && System.currentTimeMillis() < waitUntil) {
+                        doneLock.wait(200L);
+                    }
+                }
             } catch (Exception e) {
-                MatchTimerService.lastError = "whistleTrack: " + e.getMessage();
+                MatchTimerService.lastError = "playEndWhistle: " + e.getMessage();
+            } finally {
+                if (mp != null) {
+                    try { mp.stop(); } catch (Exception ignored) {}
+                    try { mp.release(); } catch (Exception ignored) {}
+                }
             }
         });
     }
@@ -292,6 +288,7 @@ public class MatchTimerService extends Service {
     public static volatile boolean isRunning = false;
     public static volatile boolean isFinished = false;
     public static volatile long currentEndTimeMs = 0L;
+    public static volatile long lastFinishedEndTimeMs = 0L;
     public static volatile String currentLabel = "";
     public static volatile String lastError = "";
 
@@ -407,8 +404,9 @@ public class MatchTimerService extends Service {
         return START_NOT_STICKY;
     }
 
-    private PendingIntent buildReceiverPendingIntent(String label, boolean whistle) {
+    private PendingIntent buildReceiverPendingIntent(long endTimeMs, String label, boolean whistle) {
         Intent rxIntent = new Intent(this, MatchTimerAlarmReceiver.class);
+        rxIntent.putExtra(EXTRA_END_TIME_MS, endTimeMs);
         rxIntent.putExtra(EXTRA_LABEL, label);
         rxIntent.putExtra(EXTRA_WHISTLE, whistle);
 
@@ -423,7 +421,7 @@ public class MatchTimerService extends Service {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
 
-            PendingIntent pi = buildReceiverPendingIntent(label, whistle);
+            PendingIntent pi = buildReceiverPendingIntent(endTimeMs, label, whistle);
             am.cancel(pi);
 
             boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
@@ -448,7 +446,7 @@ public class MatchTimerService extends Service {
         try {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
-            am.cancel(buildReceiverPendingIntent(currentLabel, whistleEnabled));
+            am.cancel(buildReceiverPendingIntent(currentEndTimeMs, currentLabel, whistleEnabled));
         } catch (Exception ignored) {}
     }
 
@@ -592,11 +590,12 @@ public class MatchTimerPlugin extends Plugin {
 
     private static volatile MatchTimerPlugin instance = null;
 
-    public static void notifyTimerFinished(String label) {
+    public static void notifyTimerFinished(String label, long endTimeMs) {
         MatchTimerPlugin plugin = instance;
         if (plugin == null) return;
         JSObject payload = new JSObject();
         payload.put("label", label != null ? label : "");
+        payload.put("endTimeMs", endTimeMs);
         plugin.notifyListeners("matchTimerFinished", payload, true);
     }
 
@@ -671,6 +670,7 @@ public class MatchTimerPlugin extends Plugin {
         ret.put("running", MatchTimerService.isRunning);
         ret.put("finished", MatchTimerService.isFinished);
         ret.put("endTimeMs", MatchTimerService.currentEndTimeMs);
+        ret.put("lastFinishedEndTimeMs", MatchTimerService.lastFinishedEndTimeMs);
         ret.put("label", MatchTimerService.currentLabel);
         ret.put("lastError", MatchTimerService.lastError);
         call.resolve(ret);
