@@ -53,14 +53,19 @@ jobs:
       - name: Add MatchTimer Foreground Service and Plugin
         run: node scripts/setup-match-timer.js
 
-      - name: Build Debug APK
+      - name: Setup Wear OS module
+        run: node scripts/setup-wear-timer.js
+
+      - name: Build Debug APKs (Phone + Wear OS)
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug :wear:assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mini-tournament-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: mini-tournament-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/wear/build/outputs/apk/debug/wear-debug.apk
