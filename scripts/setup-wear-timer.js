@@ -56,7 +56,6 @@ fs.mkdirSync(wearSrcDir, { recursive: true });
 fs.mkdirSync(wearValuesDir, { recursive: true });
 fs.mkdirSync(wearRawDir, { recursive: true });
 
-// Копируем свистки старт/финиш из проекта в res/raw модуля wear
 const startWhistleSrc = findWhistleFile(["whistle-start.mp3", "whistle_start.mp3"]);
 const endWhistleSrc = findWhistleFile(["whistle-end.mp3", "whistle_end.mp3"]);
 
@@ -96,7 +95,7 @@ for (const sPath of settingsCandidates) {
   }
 }
 
-// 2. build.gradle модуля wear (с выравниванием kotlin-stdlib)
+// 2. build.gradle модуля wear
 const wearBuildGradle = `plugins {
     id 'com.android.application'
 }
@@ -110,7 +109,7 @@ android {
         minSdk 30
         targetSdk 35
         versionCode 1
-        versionName "0.1.3"
+        versionName "0.1.4"
     }
 
     buildTypes {
@@ -149,11 +148,16 @@ const wearManifest = `<?xml version="1.0" encoding="utf-8"?>
     <uses-feature android:name="android.hardware.type.watch" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
         android:theme="@style/Theme.AppCompat.NoActionBar">
+
+        <receiver
+            android:name=".FinishAlertReceiver"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"
@@ -178,22 +182,175 @@ const stringsXml = `<?xml version="1.0" encoding="utf-8"?>
 `;
 fs.writeFileSync(path.join(wearValuesDir, "strings.xml"), stringsXml, "utf8");
 
-// 5. MainActivity для Wear OS (выбор длительности + MP3-свистки старт/финиш + вибрация + счёт)
-const mainActivityJava = `package ${wearPkg};
+// 5. AlertHelper для срабатывания сигнала даже при заснувших часах
+const alertHelperJava = `package ${wearPkg};
 
-import android.graphics.Color;
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.ToneGenerator;
 import android.os.Build;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+
+public final class AlertHelper {
+
+    public static final boolean HAS_START_WHISTLE = ${hasStartWhistle};
+    public static final boolean HAS_END_WHISTLE = ${hasEndWhistle};
+
+    private AlertHelper() {}
+
+    public static void playStartWhistle(Context context) {
+        if (!HAS_START_WHISTLE) return;
+        int resId = context.getResources().getIdentifier("whistle_start", "raw", context.getPackageName());
+        if (resId != 0) {
+            playRawSound(context, resId, false);
+        }
+    }
+
+    public static void triggerFinishAlert(Context context) {
+        vibrateFinish(context);
+        if (HAS_END_WHISTLE) {
+            int resId = context.getResources().getIdentifier("whistle_end", "raw", context.getPackageName());
+            if (resId != 0) {
+                playRawSound(context, resId, true);
+                return;
+            }
+        }
+        playFallbackTone();
+    }
+
+    private static void playRawSound(Context context, int resId, boolean fallbackToToneOnError) {
+        MediaPlayer mp = null;
+        try {
+            mp = new MediaPlayer();
+            mp.setAudioAttributes(
+                new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            );
+            AssetFileDescriptor afd = context.getResources().openRawResourceFd(resId);
+            if (afd == null) {
+                if (fallbackToToneOnError) playFallbackTone();
+                return;
+            }
+            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+            afd.close();
+            final MediaPlayer finalMp = mp;
+            mp.setOnCompletionListener(player -> {
+                try { finalMp.release(); } catch (Exception ignored) {}
+            });
+            mp.setOnErrorListener((player, what, extra) -> {
+                try { finalMp.release(); } catch (Exception ignored) {}
+                if (fallbackToToneOnError) playFallbackTone();
+                return true;
+            });
+            mp.prepare();
+            mp.start();
+        } catch (Exception e) {
+            if (mp != null) {
+                try { mp.release(); } catch (Exception ignored) {}
+            }
+            if (fallbackToToneOnError) playFallbackTone();
+        }
+    }
+
+    public static void vibrateFinish(Context context) {
+        try {
+            long[] pattern = new long[]{0, 450, 180, 450, 180, 700};
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) {
+                    Vibrator vib = vm.getDefaultVibrator();
+                    if (vib != null && vib.hasVibrator()) {
+                        VibrationEffect effect = VibrationEffect.createWaveform(pattern, -1);
+                        VibrationAttributes attrs = new VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_ALARM)
+                            .build();
+                        vib.vibrate(effect, attrs);
+                    }
+                }
+            } else {
+                Vibrator vib = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+                if (vib != null && vib.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                    } else {
+                        vib.vibrate(pattern, -1);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static void playFallbackTone() {
+        new Thread(() -> {
+            ToneGenerator tg = null;
+            try {
+                tg = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 600);
+                Thread.sleep(750);
+                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 800);
+                Thread.sleep(900);
+            } catch (Exception ignored) {
+            } finally {
+                if (tg != null) {
+                    try { tg.release(); } catch (Exception ignored) {}
+                }
+            }
+        }).start();
+    }
+}
+`;
+fs.writeFileSync(path.join(wearSrcDir, "AlertHelper.java"), alertHelperJava, "utf8");
+
+// 6. FinishAlertReceiver для пробуждения по AlarmManager
+const receiverJava = `package ${wearPkg};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.os.PowerManager;
+
+public class FinishAlertReceiver extends BroadcastReceiver {
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        PowerManager.WakeLock wl = null;
+        try {
+            if (pm != null) {
+                wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WearTimer:FinishAlert");
+                wl.acquire(6000L);
+            }
+            AlertHelper.triggerFinishAlert(context);
+        } finally {
+            if (wl != null && wl.isHeld()) {
+                try { wl.release(); } catch (Exception ignored) {}
+            }
+        }
+    }
+}
+`;
+fs.writeFileSync(path.join(wearSrcDir, "FinishAlertReceiver.java"), receiverJava, "utf8");
+
+// 7. MainActivity для Wear OS
+const mainActivityJava = `package ${wearPkg};
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -215,13 +372,11 @@ public class MainActivity extends AppCompatActivity {
     private static final String[] PRESET_LABELS = new String[]{
         "10с", "30с", "5м", "7м", "10м"
     };
-
-    private static final boolean HAS_START_WHISTLE = ${hasStartWhistle};
-    private static final boolean HAS_END_WHISTLE = ${hasEndWhistle};
+    private static final int FINISH_ALARM_REQ_CODE = 9001;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private int selectedPresetIndex = 3; // по умолчанию 7м
+    private int selectedPresetIndex = 3;
     private long selectedDurationMs = PRESET_MS[3];
 
     private boolean isRunning = false;
@@ -231,7 +386,7 @@ public class MainActivity extends AppCompatActivity {
     private int homeScore = 0;
     private int awayScore = 0;
 
-    private MediaPlayer mediaPlayer;
+    private PowerManager.WakeLock runWakeLock;
 
     private View timerPage;
     private View scorePage;
@@ -257,7 +412,9 @@ public class MainActivity extends AppCompatActivity {
                 isRunning = false;
                 endTimeMs = 0L;
                 remainingMs = 0L;
-                triggerFinishAlert();
+                cancelScheduledFinish();
+                releaseRunWakeLock();
+                AlertHelper.triggerFinishAlert(MainActivity.this);
                 refreshUi();
             } else {
                 remainingMs = left;
@@ -512,6 +669,8 @@ public class MainActivity extends AppCompatActivity {
         isRunning = false;
         endTimeMs = 0L;
         remainingMs = selectedDurationMs;
+        cancelScheduledFinish();
+        releaseRunWakeLock();
         handler.removeCallbacks(ticker);
         refreshUi();
     }
@@ -526,6 +685,8 @@ public class MainActivity extends AppCompatActivity {
             isRunning = false;
             remainingMs = Math.max(0L, endTimeMs - System.currentTimeMillis());
             endTimeMs = 0L;
+            cancelScheduledFinish();
+            releaseRunWakeLock();
             handler.removeCallbacks(ticker);
         } else {
             if (remainingMs <= 0L) {
@@ -533,7 +694,9 @@ public class MainActivity extends AppCompatActivity {
             }
             endTimeMs = System.currentTimeMillis() + remainingMs;
             isRunning = true;
-            playStartWhistle();
+            acquireRunWakeLock(remainingMs + 10000L);
+            scheduleFinishAlarm(endTimeMs);
+            AlertHelper.playStartWhistle(this);
             handler.removeCallbacks(ticker);
             handler.post(ticker);
         }
@@ -544,112 +707,67 @@ public class MainActivity extends AppCompatActivity {
         isRunning = false;
         endTimeMs = 0L;
         remainingMs = selectedDurationMs;
+        cancelScheduledFinish();
+        releaseRunWakeLock();
         handler.removeCallbacks(ticker);
         refreshUi();
     }
 
-    private void playStartWhistle() {
-        if (HAS_START_WHISTLE) {
-            int resId = getResources().getIdentifier("whistle_start", "raw", getPackageName());
-            if (resId != 0) {
-                playRawSound(resId, false);
-            }
+    private PendingIntent buildFinishPendingIntent() {
+        Intent intent = new Intent(this, FinishAlertReceiver.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
         }
+        return PendingIntent.getBroadcast(this, FINISH_ALARM_REQ_CODE, intent, flags);
     }
 
-    private void triggerFinishAlert() {
-        vibrateFinish();
-        if (HAS_END_WHISTLE) {
-            int resId = getResources().getIdentifier("whistle_end", "raw", getPackageName());
-            if (resId != 0) {
-                playRawSound(resId, true);
-                return;
-            }
-        }
-        playFallbackTone();
-    }
-
-    private void playRawSound(int resId, boolean fallbackToToneOnError) {
+    private void scheduleFinishAlarm(long targetTimeMs) {
         try {
-            releaseMediaPlayer();
-            MediaPlayer mp = new MediaPlayer();
-            mp.setAudioAttributes(
-                new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            );
-            android.content.res.AssetFileDescriptor afd = getResources().openRawResourceFd(resId);
-            if (afd == null) {
-                if (fallbackToToneOnError) playFallbackTone();
-                return;
-            }
-            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
-            mp.setOnCompletionListener(player -> releaseMediaPlayer());
-            mp.prepare();
-            mp.start();
-            mediaPlayer = mp;
-        } catch (Exception e) {
-            releaseMediaPlayer();
-            if (fallbackToToneOnError) playFallbackTone();
-        }
-    }
-
-    private void releaseMediaPlayer() {
-        if (mediaPlayer != null) {
-            try {
-                if (mediaPlayer.isPlaying()) mediaPlayer.stop();
-            } catch (Exception ignored) {}
-            try { mediaPlayer.release(); } catch (Exception ignored) {}
-            mediaPlayer = null;
-        }
-    }
-
-    private void vibrateFinish() {
-        try {
-            long[] pattern = new long[]{0, 450, 180, 450, 180, 700};
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                VibratorManager vm = (VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE);
-                if (vm != null) {
-                    Vibrator vib = vm.getDefaultVibrator();
-                    if (vib != null && vib.hasVibrator()) {
-                        VibrationEffect effect = VibrationEffect.createWaveform(pattern, -1);
-                        VibrationAttributes attrs = new VibrationAttributes.Builder()
-                            .setUsage(VibrationAttributes.USAGE_ALARM)
-                            .build();
-                        vib.vibrate(effect, attrs);
-                    }
-                }
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            PendingIntent pi = buildFinishPendingIntent();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(targetTimeMs, pi);
+                am.setAlarmClock(info, pi);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTimeMs, pi);
             } else {
-                Vibrator vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-                if (vib != null && vib.hasVibrator()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vib.vibrate(VibrationEffect.createWaveform(pattern, -1));
-                    } else {
-                        vib.vibrate(pattern, -1);
-                    }
-                }
+                am.setExact(AlarmManager.RTC_WAKEUP, targetTimeMs, pi);
             }
         } catch (Exception ignored) {}
     }
 
-    private void playFallbackTone() {
-        new Thread(() -> {
-            ToneGenerator tg = null;
-            try {
-                tg = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
-                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 600);
-                Thread.sleep(750);
-                tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 800);
-                Thread.sleep(900);
-            } catch (Exception ignored) {
-            } finally {
-                if (tg != null) {
-                    try { tg.release(); } catch (Exception ignored) {}
-                }
+    private void cancelScheduledFinish() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am != null) {
+                am.cancel(buildFinishPendingIntent());
             }
-        }).start();
+        } catch (Exception ignored) {}
+    }
+
+    private void acquireRunWakeLock(long timeoutMs) {
+        releaseRunWakeLock();
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                runWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WearTimer:ActiveRun");
+                runWakeLock.setReferenceCounted(false);
+                runWakeLock.acquire(Math.max(15000L, timeoutMs));
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void releaseRunWakeLock() {
+        if (runWakeLock != null) {
+            try {
+                if (runWakeLock.isHeld()) {
+                    runWakeLock.release();
+                }
+            } catch (Exception ignored) {}
+            runWakeLock = null;
+        }
     }
 
     private void refreshUi() {
@@ -705,7 +823,8 @@ public class MainActivity extends AppCompatActivity {
                 isRunning = false;
                 endTimeMs = 0L;
                 remainingMs = 0L;
-                triggerFinishAlert();
+                cancelScheduledFinish();
+                releaseRunWakeLock();
             } else {
                 remainingMs = left;
                 handler.removeCallbacks(ticker);
@@ -718,7 +837,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(ticker);
-        releaseMediaPlayer();
+        releaseRunWakeLock();
         super.onDestroy();
     }
 }
